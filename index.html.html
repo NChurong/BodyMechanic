@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BodyMechanic v8 BETA // 人體維修終端 — 痠痛自我維修手冊</title>
+<meta name="description" content="把人體當機器修：點故障點，10 秒看懂哪條筋卡住，拿到立即可做的放鬆／激活維修補丁。久坐族與重訓族的自我保健工具（一般保健資訊，非醫療診斷）。" />
+<meta property="og:title" content="BodyMechanic — 人體維修終端" />
+<meta property="og:description" content="點故障點 → 找出加害者肌肉 → 立即可做的維修補丁。中／EN／日 三語。" />
+<meta property="og:type" content="website" />
+<meta name="theme-color" content="#0a0a0c" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap');
+  :root{ --accent:#ff7a18; --accent2:#ffb547; --victim:#ff4d5e; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:'Noto Sans TC','Noto Sans JP',system-ui,sans-serif; background:#0a0a0c; color:#e9e9ee; overflow:hidden; }
+  .mono{ font-family:'Orbitron',monospace; letter-spacing:.06em; }
+  ::-webkit-scrollbar{ width:8px; } ::-webkit-scrollbar-thumb{ background:#2a2a30; border-radius:8px; }
+  .panel{ background:rgba(18,18,22,.82); border:1px solid #26262e; backdrop-filter:blur(6px); }
+  .glow{ text-shadow:0 0 12px var(--accent); }
+  .accent{ color:var(--accent); }
+  .chip{ font-size:11px; padding:1px 8px; border-radius:999px; border:1px solid #3a3a44; cursor:pointer; }
+  .chip.active{ border-color:var(--accent); color:var(--accent); }
+  .fault-item{ transition:all .15s; border-left:3px solid transparent; }
+  .fault-item:hover{ background:rgba(255,255,255,.04); }
+  .fault-item.sel{ background:rgba(255,122,24,.10); border-left-color:var(--accent); }
+  .badge{ font-size:11px; font-weight:700; padding:2px 9px; border-radius:6px; border:1px solid var(--accent); color:var(--accent); }
+  .tg{ width:60px; height:28px; border-radius:999px; background:#222; border:1px solid #3a3a44; position:relative; cursor:pointer; transition:.25s; flex:none; }
+  .tg .knob{ position:absolute; top:2px; left:2px; width:22px; height:22px; border-radius:50%; background:var(--accent); transition:.25s; box-shadow:0 0 10px var(--accent); }
+  .tg.on{ background:#06283a; border-color:#38f5ff; } .tg.on .knob{ left:34px; background:#38f5ff; box-shadow:0 0 12px #38f5ff; }
+  .tab{ padding:8px 10px; cursor:pointer; border-bottom:2px solid transparent; color:#9a9aa6; font-weight:700; font-size:13px; text-align:center; flex:1; }
+  .tab.active{ color:var(--accent); border-bottom-color:var(--accent); }
+  .gauge{ height:6px; border-radius:6px; background:#26262e; overflow:hidden; } .gauge>div{ height:100%; background:linear-gradient(90deg,var(--accent),var(--accent2)); }
+  .langbtn{ font-size:11px; padding:3px 8px; border-radius:6px; border:1px solid #3a3a44; cursor:pointer; color:#9a9aa6; }
+  .langbtn.active{ border-color:var(--accent); color:var(--accent); background:rgba(255,122,24,.08); }
+  .symp{ display:flex; align-items:center; gap:8px; padding:7px 9px; border:1px solid #2a2a32; border-radius:8px; cursor:pointer; font-size:13px; transition:.12s; }
+  .symp:hover{ background:rgba(255,255,255,.03); } .symp.on{ border-color:var(--accent); background:rgba(255,122,24,.08); }
+  .symp input{ accent-color:var(--accent); }
+  .matrix td,.matrix th{ border:1px solid #2a2a32; padding:4px 6px; font-size:11px; text-align:center; }
+  .btn{ background:var(--accent); color:#111; font-weight:700; border:none; border-radius:8px; padding:8px 14px; cursor:pointer; }
+  .btn.ghost{ background:transparent; color:#cfcfd6; border:1px solid #3a3a44; }
+  .modal{ position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:50; }
+  @media (max-width:880px){
+    body{ overflow:auto; }
+    .h-screen{ height:auto; min-height:100dvh; }
+    #appRow{ flex-direction:column; }
+    #appRow aside{ width:100% !important; max-height:38vh; border-left:none !important; border-right:none !important; }
+    #appRow main{ min-height:40vh; height:40vh; flex:none; }
+    header{ flex-wrap:wrap; row-gap:4px; }
+  }
+</style>
+</head>
+<body>
+<div class="h-screen w-screen flex flex-col">
+
+  <header class="panel flex items-center justify-between px-4 py-2.5 border-b">
+    <div class="flex items-center gap-3">
+      <div class="mono text-lg font-black accent glow">BODY<span style="color:#e9e9ee">MECHANIC</span></div>
+      <span id="brandSub" class="chip text-gray-400" style="cursor:default"></span>
+      <span id="betaChip" class="chip" style="display:none;border-color:#38f5ff;color:#38f5ff;cursor:default">BETA</span>
+    </div>
+    <div class="flex items-center gap-4">
+      <div class="flex gap-1" id="langSwitch">
+        <span class="langbtn" data-lang="zh">中文</span>
+        <span class="langbtn" data-lang="en">EN</span>
+        <span class="langbtn" data-lang="ja">日本語</span>
+      </div>
+      <div id="quickChip" class="chip" style="border-color:var(--accent);color:var(--accent);font-weight:700"></div>
+      <div id="styleChip" class="chip" title="Render style"></div>
+      <div id="proPill" class="chip" style="display:none;border-color:#38f5ff;color:#38f5ff">PRO</div>
+      <div id="gearBtn" class="langbtn" style="font-weight:700" title="Gear Shop">🛒</div>
+      <div id="helpBtn" class="langbtn" style="font-weight:700" title="?">?</div>
+      <div class="flex items-center gap-2">
+        <div class="text-right leading-tight">
+          <div class="text-[10px] text-gray-400" id="overlayLbl">ANATOMY</div>
+          <div id="modeLabel" class="mono text-xs accent"></div>
+        </div>
+        <div id="toggle" class="tg"><div class="knob"></div></div>
+      </div>
+    </div>
+  </header>
+
+  <div id="appRow" class="flex-1 flex min-h-0">
+    <aside class="w-[340px] panel border-r flex flex-col min-h-0">
+      <div class="flex border-b border-[#26262e]">
+        <div id="tabFault" class="tab active"></div>
+        <div id="tabEngine" class="tab"></div>
+        <div id="tabLift" class="tab"></div>
+      </div>
+      <!-- FAULT controls -->
+      <div id="faultControls" class="p-3 space-y-2">
+        <input id="search" class="w-full bg-[#0d0d10] border border-[#2a2a32] rounded px-3 py-2 text-sm outline-none focus:border-[var(--accent)]" />
+        <div class="flex gap-1.5" id="catFilter">
+          <button data-cat="all" class="chip active"></button>
+          <button data-cat="office" class="chip"></button>
+          <button data-cat="gym" class="chip"></button>
+          <button data-cat="both" class="chip"></button>
+        </div>
+      </div>
+      <div id="list" class="flex-1 overflow-y-auto px-2 pb-3 space-y-1"></div>
+    </aside>
+
+    <main class="flex-1 relative min-h-0">
+      <div id="viewport" class="absolute inset-0"></div>
+      <div id="scanLbl" class="absolute top-3 left-3 mono text-[11px] text-gray-500 px-2 py-1 rounded"></div>
+      <div id="callout" style="position:absolute;display:none;transform:translate(-50%,-150%);background:rgba(18,18,22,.94);border:1px solid var(--accent);color:var(--accent);font-size:11px;padding:2px 9px;border-radius:9px;pointer-events:none;white-space:nowrap;z-index:6"></div>
+      <div class="absolute top-3 right-3 flex gap-3 text-[11px]">
+        <span class="flex items-center gap-1"><span style="width:10px;height:10px;background:var(--victim);border-radius:2px;display:inline-block"></span><span id="legVictim"></span></span>
+        <span class="flex items-center gap-1"><span style="width:10px;height:10px;background:var(--accent);border-radius:2px;display:inline-block"></span><span id="legCulprit"></span></span>
+      </div>
+      <div id="hud" class="absolute bottom-3 left-3 panel rounded px-3 py-2 text-xs hidden">
+        <div class="mono accent" id="hudId">—</div><div id="hudName" class="text-gray-300"></div>
+      </div>
+    </main>
+
+    <aside class="w-[420px] panel border-l flex flex-col min-h-0">
+      <div id="detail" class="flex-1 overflow-y-auto p-5"></div>
+      <div id="disclaimer" class="px-4 py-2 text-[10px] text-gray-500 border-t border-[#26262e]"></div>
+    </aside>
+  </div>
+</div>
+<div id="modalRoot"></div>
+
+<script>
+const BM_DB = {"version": "4.1.0", "project_name": "BodyMechanic_i18n", "languages": ["zh", "en", "ja"], "ui": {"zh": {"brand_sub": "人體維修終端 v8", "overlay": "解剖透視", "mode_off": "底盤維修模式", "mode_on": "解剖藍圖模式", "tab_fault": "故障診斷", "tab_engine": "複合症狀診斷", "tab_lift": "重訓除錯台", "search": "搜尋症狀 / 部位 / 代碼…", "cat_all": "全部", "cat_office": "久坐黑手", "cat_gym": "重訓族", "cat_both": "通用", "empty": "點左側故障碼或 3D 零件開始診斷", "scan": "[ 3D 生物力學掃描 ] · 拖曳旋轉 · 點擊零件", "victim": "受害者", "culprit": "加害者", "track": "筋膜軌道", "axis": "力線軸向", "calib": "重校公式", "part": "故障零件", "cause": "病因來源", "repair": "維修補丁 / EXECUTE", "tool": "工具", "torque": "施力", "layer1": "LAYER 1 · 硬核解剖學藍圖", "layer2": "LAYER 2 · 黑手白話維修手冊", "engine_title": "複合症狀診斷引擎", "engine_hint": "勾選你現在的狀況（可複選），系統推導出真正的「加害者」與維修順序。", "engine_run": "開始診斷", "engine_clear": "清除", "engine_result": "聯動矩陣 · 維修順序", "keystone": "樞紐加害者（一招解多症）", "explains": "命中症狀", "save": "儲存這題", "saved": "已儲存", "saved_list": "我的儲存", "free_limit": "免費版只能儲存 1 題", "upgrade": "升級 PRO 解鎖無限儲存", "pro_on": "PRO 已啟用", "go_pro": "升級 PRO", "redflag": "⚠ 紅旗：出現麻 / 放射痛 / 無力，請停止並就醫", "release": "RELEASE 釋放", "upgrade_m": "UPGRADE 激活", "no_result": "未選擇症狀", "disclaimer": "本工具提供一般保健資訊，非醫療診斷；持續疼痛或紅旗症狀請就醫。", "press_here": "按這裡", "tips_label": "小提醒", "timer_start": "開始計時", "timer_reset": "重設", "timer_done": "完成", "help": "教學", "tour_next": "下一步", "tour_skip": "略過", "tour_done": "開始使用"}, "en": {"brand_sub": "Human Repair Terminal v8", "overlay": "ANATOMY X-RAY", "mode_off": "Chassis Repair Mode", "mode_on": "Anatomy Blueprint Mode", "tab_fault": "Diagnose", "tab_engine": "Compound Engine", "tab_lift": "Lift Debugger", "search": "Search symptom / part / code…", "cat_all": "All", "cat_office": "Desk Worker", "cat_gym": "Lifter", "cat_both": "General", "empty": "Pick a fault code or 3D part to begin", "scan": "[ 3D BIOMECHANICAL SCAN ] · drag to rotate · click a part", "victim": "Victim (site)", "culprit": "Culprit (source)", "track": "Myofascial Track", "axis": "Force Axis", "calib": "Calibration", "part": "Broken Part", "cause": "Root Cause", "repair": "Repair Patch / EXECUTE", "tool": "Tool", "torque": "Force", "layer1": "LAYER 1 · Clinical Blueprint", "layer2": "LAYER 2 · Garage-Mechanic Manual", "engine_title": "Compound Symptom Engine", "engine_hint": "Check what you feel (multi-select). The engine derives the real culprit and a fix order.", "engine_run": "Diagnose", "engine_clear": "Clear", "engine_result": "Linkage Matrix · Fix Order", "keystone": "Keystone Culprit (one fix, many symptoms)", "explains": "explains", "save": "Save case", "saved": "Saved", "saved_list": "My Saved", "free_limit": "Free plan saves only 1 case", "upgrade": "Upgrade to PRO for unlimited saves", "pro_on": "PRO active", "go_pro": "Go PRO", "redflag": "⚠ Red flag: numbness / radiating pain / weakness — stop and see a clinician", "release": "RELEASE", "upgrade_m": "UPGRADE", "no_result": "No symptom selected", "disclaimer": "General wellness information, not medical diagnosis. See a clinician for persistent pain or red flags.", "press_here": "Press here", "tips_label": "Tips", "timer_start": "Start", "timer_reset": "Reset", "timer_done": "Done", "help": "Tour", "tour_next": "Next", "tour_skip": "Skip", "tour_done": "Start"}, "ja": {"brand_sub": "人体メンテ端末 v8", "overlay": "解剖透視", "mode_off": "シャシー整備モード", "mode_on": "解剖ブループリント", "tab_fault": "故障診断", "tab_engine": "複合症状診断", "tab_lift": "筋トレ・デバッグ", "search": "症状 / 部位 / コードで検索…", "cat_all": "すべて", "cat_office": "デスクワーク", "cat_gym": "筋トレ", "cat_both": "共通", "empty": "左の故障コードか3D部品をクリック", "scan": "[ 3D バイオメカ・スキャン ] · ドラッグで回転 · 部品をクリック", "victim": "被害者（部位）", "culprit": "加害者（原因）", "track": "筋膜ライン", "axis": "力線軸", "calib": "再調整式", "part": "故障部品", "cause": "原因", "repair": "修理パッチ / 実行", "tool": "ツール", "torque": "強度", "layer1": "LAYER 1 · 解剖ブループリント", "layer2": "LAYER 2 · 整備士マニュアル", "engine_title": "複合症状診断エンジン", "engine_hint": "今の状態をチェック（複数可）。本当の加害者と修理順を導きます。", "engine_run": "診断する", "engine_clear": "クリア", "engine_result": "連動マトリクス · 修理順", "keystone": "要の加害者（一手で複数解決）", "explains": "該当症状", "save": "保存", "saved": "保存済み", "saved_list": "保存リスト", "free_limit": "無料版は1件のみ保存", "upgrade": "PROで無制限保存", "pro_on": "PRO 有効", "go_pro": "PROにする", "redflag": "⚠ レッドフラッグ：しびれ/放散痛/脱力は中止し受診を", "release": "RELEASE 緩める", "upgrade_m": "UPGRADE 活性化", "no_result": "症状が未選択", "disclaimer": "本ツールは一般的な健康情報であり医療診断ではありません。持続する痛みやレッドフラッグは受診を。", "press_here": "ここを押す", "tips_label": "ヒント", "timer_start": "開始", "timer_reset": "リセット", "timer_done": "完了", "help": "使い方", "tour_next": "次へ", "tour_skip": "スキップ", "tour_done": "はじめる"}}, "actions": {"RELEASE": {"zh": "釋放", "en": "RELEASE", "ja": "緩める"}, "RELEASE_UPGRADE": {"zh": "釋放+激活", "en": "RELEASE + UPGRADE", "ja": "緩める+活性化"}, "DEPRESS": {"zh": "關節囊下壓", "en": "CAPSULE DEPRESS", "ja": "関節包プレス"}, "MOBILIZE": {"zh": "關節鬆動", "en": "MOBILIZE", "ja": "モビライズ"}}, "faults": [{"id": "BM-001", "category": "office", "regions": ["forearm_R", "hand_R"], "action": "RELEASE", "torque": 3, "muscles": {"victim": ["radial_styloid"], "culprit": ["brachioradialis"]}, "tool": {"zh": "網球/按摩球", "en": "Tennis/massage ball", "ja": "テニス/マッサージボール"}, "name": {"zh": "滑鼠手 / 手腕橈側凸骨痛", "en": "Mouse wrist / radial styloid pain", "ja": "マウス手首 / 橈骨突起の痛み"}, "plain": {"part": {"zh": "右手腕點火系統(凸骨處)爆掉", "en": "Right-wrist ignition (styloid bump) blown", "ja": "右手首の点火系（突起部）が破損"}, "cause": {"zh": "長期滑鼠/美工刀，前臂大肌肉過勞卡死，扯痛手腕。", "en": "Mouse/knife overuse jams the big forearm muscle, which yanks the wrist.", "ja": "マウス/カッター酷使で前腕の大筋が固まり手首を引っ張る。"}, "repair": {"zh": "網球靠桌壓前臂外側、手肘下三指厚肉，按到酸麻竄到手腕，定壓45秒。", "en": "Press a ball into the outer forearm 3 fingers below the elbow until it refers to the wrist; hold 45s.", "ja": "肘の3指下・前腕外側にボールを当て、手首に響く点を45秒圧迫。"}}, "pro": {"victim": {"zh": "橈骨莖突骨膜慢性勞損", "en": "Radial styloid periosteal strain", "ja": "橈骨茎状突起の骨膜性ストレイン"}, "culprit": {"zh": "肱橈肌 TrP1 傳導痛；鑑別 De Quervain", "en": "Brachioradialis TrP1 referral; rule out De Quervain's", "ja": "腕橈骨筋 TrP1 の関連痛；ドケルバンを除外"}, "track": {"zh": "深前臂線 (DFAL)", "en": "Deep Front Arm Line (DFAL)", "ja": "ディープ・フロント・アームライン"}, "axis": {"zh": "Y 軸(腕屈伸) + X 軸(橈偏)", "en": "Y (wrist flex-ext) + X (radial dev)", "ja": "Y(手首屈伸)+X(橈側偏位)"}, "calibration": {"zh": "肱橈肌 TrP 釋放 → 腕伸肌離心", "en": "Brachioradialis TrP release → wrist-extensor eccentrics", "ja": "腕橈骨筋リリース→手首伸筋エキセン"}}}, {"id": "BM-002", "category": "office", "regions": ["chest", "shoulder_L", "shoulder_R"], "action": "RELEASE_UPGRADE", "torque": 3, "muscles": {"victim": ["shoulder_front"], "culprit": ["pec_minor"]}, "tool": {"zh": "按摩球+彈力帶", "en": "Ball + band", "ja": "ボール+バンド"}, "name": {"zh": "圓肩 / 胸椎過度後突", "en": "Rounded shoulders / kyphosis", "ja": "巻き肩 / 胸椎後弯"}, "plain": {"part": {"zh": "引擎前蓋被往內鎖死、上樑塌陷", "en": "Hood bolted inward, top frame sagging", "ja": "ボンネットが内側に固定、上梁が落ちる"}, "cause": {"zh": "整天打字滑手機，胸前肌肉縮短像鋼索往前拉，肩膀垮成圓的。", "en": "Typing all day shortens the chest like a cable pulling shoulders forward.", "ja": "一日中タイピングで胸が縮み、肩が前へ巻く。"}, "repair": {"zh": "球靠牆頂肩前凹陷壓45秒；彈力帶Y/T外旋後收肩胛15下。", "en": "Ball to front-shoulder hollow on wall 45s; band Y/T external-rotation rows ×15.", "ja": "肩前のくぼみにボールを壁圧45秒；バンドY/T外旋×15。"}}, "pro": {"victim": {"zh": "肩前夾擠 / 胸椎活動度下降", "en": "Anterior shoulder pinch / reduced T-spine mobility", "ja": "肩前のインピンジ/胸椎可動性低下"}, "culprit": {"zh": "胸小肌縮短；中下斜方、菱形肌無力", "en": "Short pec minor; weak mid/lower trap, rhomboids", "ja": "小胸筋短縮；中下部僧帽筋・菱形筋の弱化"}, "track": {"zh": "深前臂線 / 螺旋線", "en": "DFAL / Spiral Line", "ja": "DFAL / スパイラルライン"}, "axis": {"zh": "Y(胸椎屈) + Z(肱骨內旋)", "en": "Y (T-spine flex) + Z (humeral IR)", "ja": "Y(胸椎屈曲)+Z(上腕内旋)"}, "calibration": {"zh": "胸小肌釋放 → 下斜方激活", "en": "Pec minor release → lower-trap activation", "ja": "小胸筋リリース→下部僧帽筋活性"}}}, {"id": "BM-003", "category": "office", "regions": ["neck", "head"], "action": "RELEASE_UPGRADE", "torque": 2, "muscles": {"victim": ["upper_cervical"], "culprit": ["suboccipitals"]}, "tool": {"zh": "花生球+收下巴", "en": "Peanut ball + chin tuck", "ja": "ピーナッツボール+顎引き"}, "name": {"zh": "烏龜頸 / 頭前引", "en": "Forward head posture", "ja": "ストレートネック / 頭部前方位"}, "plain": {"part": {"zh": "天線桅杆往前傾、底座過熱", "en": "Antenna mast tilted forward, base overheating", "ja": "アンテナ支柱が前傾、基部が過熱"}, "cause": {"zh": "看螢幕太久，頭像保齡球往前掛，後腦底小肌肉緊到發燙。", "en": "Screen time hangs the head forward; tiny skull-base muscles burn out.", "ja": "画面の見すぎで頭が前に垂れ、後頭部の小筋が緊張。"}, "repair": {"zh": "仰躺花生球墊後腦下緣輕壓60秒；收下巴點頭10下。", "en": "Supine peanut ball under skull base 60s; chin-tuck nods ×10.", "ja": "仰向けで後頭下にボール60秒；顎引きうなずき×10。"}}, "pro": {"victim": {"zh": "上頸椎(C1-C2)壓力集中", "en": "Upper cervical (C1-C2) load", "ja": "上位頚椎(C1-C2)への負荷"}, "culprit": {"zh": "枕下肌群緊；深層頸屈肌無力", "en": "Tight suboccipitals; weak deep neck flexors", "ja": "後頭下筋群の緊張；深層頚屈筋の弱化"}, "track": {"zh": "淺體後線 (SBL) 頂端", "en": "Superficial Back Line (top)", "ja": "スーパーフィシャル・バックライン上端"}, "axis": {"zh": "Y(頸屈伸) + Z(壓迫)", "en": "Y (cervical) + Z (compression)", "ja": "Y(頚部)+Z(圧迫)"}, "calibration": {"zh": "枕下釋放 → 深層頸屈肌點頭", "en": "Suboccipital release → DNF nods", "ja": "後頭下リリース→DNFうなずき"}}}, {"id": "BM-004", "category": "office", "regions": ["shoulder_L", "shoulder_R", "neck"], "action": "RELEASE_UPGRADE", "torque": 3, "muscles": {"victim": ["neck_side"], "culprit": ["upper_trap"]}, "tool": {"zh": "按摩球+農夫走路", "en": "Ball + farmer carry", "ja": "ボール+ファーマーズ"}, "name": {"zh": "高低肩", "en": "Uneven shoulders", "ja": "肩の高さ左右差"}, "plain": {"part": {"zh": "左右懸吊高度不一致、車身歪斜", "en": "Suspension heights mismatched, body tilted", "ja": "左右サスの高さ不一致で車体が傾く"}, "cause": {"zh": "單側背包/接電話，一邊肩肌緊到吊高、另一邊鬆掉。", "en": "One-sided bag/phone tightens one shoulder up, the other slacks.", "ja": "片側バッグ/通話で片方が吊り上がり他方が緩む。"}, "repair": {"zh": "釋放較高側上斜方45秒；較低側單手提重走30秒。", "en": "Release high-side upper trap 45s; low-side single-arm carry 30s.", "ja": "高い側の僧帽筋45秒；低い側で片手キャリー30秒。"}}, "pro": {"victim": {"zh": "頸側/肩胛上角張力不對稱", "en": "Asymmetric neck-side / scapular angle tension", "ja": "頚側・肩甲上角の非対称張力"}, "culprit": {"zh": "高側上斜方+提肩胛過度；對側下斜方無力", "en": "Overactive upper trap/levator one side; weak contralateral lower trap", "ja": "片側の僧帽上部・肩甲挙筋過活動；対側下部僧帽弱化"}, "track": {"zh": "螺旋線 / 外側線", "en": "Spiral / Lateral Line", "ja": "スパイラル/ラテラルライン"}, "axis": {"zh": "X(側抬) + Z(肩胛旋)", "en": "X (elevation) + Z (scap rotation)", "ja": "X(挙上)+Z(肩甲回旋)"}, "calibration": {"zh": "高側上斜方釋放 → 低側負重再教育", "en": "High-side trap release → low-side loaded carry", "ja": "高側リリース→低側荷重再教育"}}}, {"id": "BM-005", "category": "both", "regions": ["chest", "shoulder_L", "shoulder_R"], "action": "RELEASE_UPGRADE", "torque": 3, "muscles": {"victim": ["scapula_medial"], "culprit": ["serratus_anterior", "pec_minor"]}, "tool": {"zh": "按摩球+肩胛伏地挺身", "en": "Ball + scap push-up", "ja": "ボール+肩甲腕立て"}, "name": {"zh": "翼狀肩胛", "en": "Scapular winging", "ja": "翼状肩甲"}, "plain": {"part": {"zh": "後背散熱片鬆脫、翹起來", "en": "Heat-sink panel loose, sticking up", "ja": "背中の放熱板が浮く"}, "cause": {"zh": "肋骨側『鋸齒馬達』失去動力，肩胛黏不住背。", "en": "The rib-side 'serrated motor' loses power; the scapula won't stick.", "ja": "肋骨側の鋸歯モーターが出力低下、肩甲骨が浮く。"}, "repair": {"zh": "鬆胸小肌45秒；牆面肩胛伏地挺身(手肘不彎)15下。", "en": "Release pec minor 45s; wall scap push-ups (elbows locked) ×15.", "ja": "小胸筋45秒；壁で肩甲腕立て(肘固定)×15。"}}, "pro": {"victim": {"zh": "肩胛內側緣浮翹", "en": "Medial scapular border lift-off", "ja": "肩甲骨内側縁の浮き"}, "culprit": {"zh": "前鋸肌失能(長胸神經)；胸小肌緊", "en": "Serratus anterior failure (long thoracic); tight pec minor", "ja": "前鋸筋の機能不全(長胸神経)；小胸筋緊張"}, "track": {"zh": "螺旋線 / 深前臂線", "en": "Spiral / DFAL", "ja": "スパイラル/DFAL"}, "axis": {"zh": "Z(肩胛前突) + X(上旋不足)", "en": "Z (protraction) + X (upward-rot deficit)", "ja": "Z(前突)+X(上方回旋不足)"}, "calibration": {"zh": "胸小肌釋放 → 前鋸肌出拳", "en": "Pec minor release → serratus punch", "ja": "小胸筋リリース→セラタスパンチ"}}}, {"id": "BM-006", "category": "office", "regions": ["forearm_L", "forearm_R"], "action": "RELEASE", "torque": 3, "muscles": {"victim": ["lateral_epicondyle"], "culprit": ["wrist_extensors"]}, "tool": {"zh": "按摩球+離心握力", "en": "Ball + eccentric grip", "ja": "ボール+エキセン握力"}, "name": {"zh": "滑鼠肘 / 網球肘", "en": "Mouse / tennis elbow", "ja": "マウス肘 / テニス肘"}, "plain": {"part": {"zh": "手肘外側軸承燒掉、咬死", "en": "Outer-elbow bearing burnt and seized", "ja": "肘外側のベアリングが焼き付き"}, "cause": {"zh": "滑鼠/提重，前臂上面肌群硬到扯到手肘外側骨尖發炎。", "en": "Mouse/lifting hardens forearm extensors, inflaming the outer elbow.", "ja": "マウス/重量物で前腕伸筋が硬化し肘外側が炎症。"}, "repair": {"zh": "手心朝下，前臂背側找最酸點定壓45秒。急性紅腫冰敷。", "en": "Palm down, press the sorest spot on back of forearm 45s; ice if acute.", "ja": "手のひら下、前腕背側の痛点を45秒圧迫；急性は冷却。"}}, "pro": {"victim": {"zh": "肱骨外上髁肌腱病變", "en": "Lateral epicondyle tendinopathy", "ja": "外側上顆の腱症"}, "culprit": {"zh": "橈側伸腕短肌(ECRB)+伸指總肌過載", "en": "ECRB + extensor digitorum overload", "ja": "ECRB+総指伸筋の過負荷"}, "track": {"zh": "淺背臂線 (SBAL)", "en": "Superficial Back Arm Line", "ja": "スーパーフィシャル・バックアームライン"}, "axis": {"zh": "Y(腕伸) + Z(前臂旋)", "en": "Y (wrist ext) + Z (forearm rot)", "ja": "Y(手首伸展)+Z(前腕回旋)"}, "calibration": {"zh": "伸肌 TrP 釋放 → 離心腕伸", "en": "Extensor TrP release → eccentric wrist ext", "ja": "伸筋リリース→エキセン手首伸展"}}}, {"id": "BM-007", "category": "gym", "regions": ["shoulder_L", "shoulder_R", "upperarm_L", "upperarm_R"], "action": "RELEASE_UPGRADE", "torque": 3, "muscles": {"victim": ["supraspinatus"], "culprit": ["pec_minor", "lats", "infraspinatus"]}, "tool": {"zh": "按摩球+彈力帶外旋", "en": "Ball + band ER", "ja": "ボール+バンド外旋"}, "name": {"zh": "彈響肩 / 肩夾擠", "en": "Shoulder impingement", "ja": "肩インピンジメント"}, "plain": {"part": {"zh": "旋轉砲塔轉到某角度卡住、喀喀響", "en": "Turret jams at a certain angle, clicking", "ja": "砲塔が特定角度で引っかかりカチカチ"}, "cause": {"zh": "內旋肌太緊，手舉高時夾到上面軟組織。", "en": "Tight internal rotators pinch tissue when you raise the arm.", "ja": "内旋筋が硬く、挙上時に上の組織を挟む。"}, "repair": {"zh": "鬆棘下肌與腋下後闊背各45秒；彈力帶外旋15下。舉高劇痛就醫。", "en": "Release infraspinatus & posterior lat 45s each; band ER ×15. See a doctor if severe.", "ja": "棘下筋と後方広背筋を各45秒；バンド外旋×15。激痛は受診。"}}, "pro": {"victim": {"zh": "棘上肌腱/肩峰下夾擠", "en": "Supraspinatus tendon / subacromial pinch", "ja": "棘上筋腱/肩峰下インピンジ"}, "culprit": {"zh": "內旋肌(胸小肌/闊背/大圓)緊；外旋肌+下斜方無力", "en": "Tight IR (pec minor/lat/teres major); weak ER + lower trap", "ja": "内旋筋(小胸/広背/大円)緊張；外旋筋+下部僧帽弱化"}, "track": {"zh": "深背臂線 / 淺前臂線", "en": "DBAL / SFAL", "ja": "DBAL / SFAL"}, "axis": {"zh": "Z(肱骨旋) + X(外展弧)", "en": "Z (humeral rot) + X (abduction arc)", "ja": "Z(上腕回旋)+X(外転弧)"}, "calibration": {"zh": "內旋肌釋放 → 旋轉肌袖外旋", "en": "IR release → rotator-cuff ER", "ja": "内旋リリース→腱板外旋"}}}, {"id": "BM-008", "category": "office", "regions": ["abdomen", "pelvis"], "action": "RELEASE", "torque": 2, "muscles": {"victim": ["lumbar_spine"], "culprit": ["psoas"]}, "tool": {"zh": "按摩球(輕)+跪姿伸展", "en": "Ball (light) + kneeling stretch", "ja": "ボール(弱)+膝立ストレッチ"}, "name": {"zh": "久坐下背緊 / 腰大肌過緊", "en": "Sitting low-back tightness / tight psoas", "ja": "座りすぎ腰こり / 腸腰筋短縮"}, "plain": {"part": {"zh": "後車架被內部鋼索往前拉、起立卡卡", "en": "Rear frame yanked forward by an inner cable; stiff to stand", "ja": "後部フレームが内側ケーブルで前に引かれ立ちにくい"}, "cause": {"zh": "久坐讓肚子深處連到腰椎的肌肉縮短鎖死。", "en": "Sitting shortens the deep belly muscle that ties into the lumbar spine.", "ja": "座位で腰椎につながる深部の筋が短縮。"}, "repair": {"zh": "仰躺屈膝，肚臍外側深處下沉按壓配合吐氣30秒；力道要輕。", "en": "Supine knees bent, sink beside the navel with exhale 30s; go gentle.", "ja": "仰向け膝曲げ、臍外側を呼気で30秒圧迫；力は弱く。"}}, "pro": {"victim": {"zh": "腰椎深層僵硬", "en": "Deep lumbar stiffness", "ja": "腰椎深部の硬さ"}, "culprit": {"zh": "腰大肌/髂肌緊；臀大肌/腹肌無力", "en": "Tight psoas/iliacus; weak glute max/abs", "ja": "腸腰筋緊張；大殿筋・腹筋弱化"}, "track": {"zh": "深前線 (DFL)", "en": "Deep Front Line", "ja": "ディープ・フロントライン"}, "axis": {"zh": "Y(髖屈↔腰伸) + X(側移)", "en": "Y (hip flex ↔ lumbar ext) + X", "ja": "Y(股屈↔腰伸)+X"}, "calibration": {"zh": "腰大肌釋放 → 臀/腹張力重建", "en": "Psoas release → glute/ab tension rebuild", "ja": "腸腰筋リリース→殿筋/腹筋再構築"}}}, {"id": "BM-009", "category": "office", "regions": ["pelvis", "hip_L", "hip_R"], "action": "RELEASE_UPGRADE", "torque": 3, "muscles": {"victim": ["low_back_sag"], "culprit": ["hip_flexors", "erector_spinae", "glute_max"]}, "tool": {"zh": "髖屈肌伸展+臀橋", "en": "Hip-flexor stretch + glute bridge", "ja": "股屈筋ストレッチ+ヒップブリッジ"}, "name": {"zh": "骨盆前傾 / 死屁股", "en": "Anterior pelvic tilt / glute amnesia", "ja": "骨盤前傾 / 殿筋健忘"}, "plain": {"part": {"zh": "底盤前低後翹、變速箱角度跑掉", "en": "Chassis nose-down tail-up; gearbox angle off", "ja": "シャシー前下がり後上がり"}, "cause": {"zh": "久坐讓大腿根前側縮短把骨盆前拉翻，屁股馬達斷電。", "en": "Sitting shortens hip flexors, tipping the pelvis; the glute motor cuts out.", "ja": "座位で股屈筋が短縮し骨盤が前傾、殿筋がオフに。"}, "repair": {"zh": "伸展髖前45秒/邊；臀橋15下，頂點夾臀2秒。", "en": "Stretch hip flexors 45s/side; glute bridge ×15, squeeze 2s at top.", "ja": "股前45秒/側；ヒップブリッジ×15、頂点2秒締め。"}}, "pro": {"victim": {"zh": "下背/薦髂壓力堆積", "en": "Low-back / SI joint load", "ja": "腰部・仙腸関節の負荷"}, "culprit": {"zh": "髖屈肌+豎脊肌緊；臀大肌+腹肌無力(下交叉)", "en": "Tight hip flexors+erectors; weak glutes+abs (lower-cross)", "ja": "股屈筋+脊柱起立筋緊張；殿筋+腹筋弱化(下位交差)"}, "track": {"zh": "淺前線 ↔ 淺背線 拉鋸", "en": "SFL ↔ SBL tug-of-war", "ja": "SFL↔SBL の綱引き"}, "axis": {"zh": "Y(骨盆前傾)", "en": "Y (anterior pelvic tilt)", "ja": "Y(骨盤前傾)"}, "calibration": {"zh": "髖屈肌釋放 → 臀橋激活", "en": "Hip-flexor release → bridge activation", "ja": "股屈筋リリース→ブリッジ活性"}}}, {"id": "BM-010", "category": "office", "regions": ["pelvis", "hip_L", "hip_R"], "action": "RELEASE_UPGRADE", "torque": 3, "muscles": {"victim": ["ql_region"], "culprit": ["ql", "glute_med"]}, "tool": {"zh": "滾筒+蚌殼", "en": "Roller + clamshell", "ja": "ローラー+クラムシェル"}, "name": {"zh": "骨盆側傾 / 單側臀無力", "en": "Lateral pelvic tilt", "ja": "骨盤側方傾斜"}, "plain": {"part": {"zh": "底盤左右不平、單邊輪子吃重", "en": "Chassis side-uneven; one wheel overloaded", "ja": "シャシー左右不均で片輪に荷重"}, "cause": {"zh": "三七步/翹腳，一邊後腰緊吊歪骨盆，另一邊穩定器罷工。", "en": "Hip-cocked standing tightens one QL and benches the other's stabilizer.", "ja": "片足重心で片側QLが緊張、他側の安定筋が休止。"}, "repair": {"zh": "鬆較高側後腰QL45秒；較低側蚌殼/側抬腿20下。", "en": "Release high-side QL 45s; low-side clamshell/side-leg ×20.", "ja": "高側QL45秒；低側クラムシェル/側挙上×20。"}}, "pro": {"victim": {"zh": "腰方肌區/薦髂單側受壓", "en": "QL region / unilateral SI load", "ja": "腰方形筋部・片側仙腸の負荷"}, "culprit": {"zh": "高側腰方肌緊；對側臀中肌無力", "en": "Tight high-side QL; weak contralateral glute med", "ja": "高側腰方形筋緊張；対側中殿筋弱化"}, "track": {"zh": "外側線 / 螺旋線", "en": "Lateral / Spiral Line", "ja": "ラテラル/スパイラルライン"}, "axis": {"zh": "X(骨盆側傾) + Z(旋)", "en": "X (lateral tilt) + Z (rotation)", "ja": "X(側方傾斜)+Z(回旋)"}, "calibration": {"zh": "腰方肌釋放 → 對側臀中肌", "en": "QL release → contralateral glute med", "ja": "腰方形筋リリース→対側中殿筋"}}}, {"id": "BM-011", "category": "both", "regions": ["hip_L", "hip_R", "pelvis"], "action": "RELEASE", "torque": 3, "muscles": {"victim": ["sciatic_outlet"], "culprit": ["piriformis"]}, "tool": {"zh": "按摩球(坐)+鴿式", "en": "Seated ball + pigeon", "ja": "座位ボール+鳩のポーズ"}, "name": {"zh": "梨狀肌綜合症 / 深層臀無力", "en": "Piriformis syndrome", "ja": "梨状筋症候群"}, "plain": {"part": {"zh": "後輪深處一顆螺絲卡死、壓到主線路", "en": "Deep rear-wheel bolt seized, pressing the main wiring", "ja": "後輪深部のボルトが固着し主配線を圧迫"}, "cause": {"zh": "久坐+皮夾壓著，臀深小肌痙攣壓到坐骨神經。", "en": "Sitting on a wallet cramps a deep glute muscle onto the sciatic nerve.", "ja": "財布の上に座り深部殿筋が痙攣し坐骨神経を圧迫。"}, "repair": {"zh": "坐球上翹腳踝到對側膝，臀深酸點停60秒。電麻竄小腿就醫。", "en": "On a ball, ankle on opposite knee; hold deep-glute point 60s. See a doctor if it shoots down the leg.", "ja": "ボール上で足首を対側膝へ、深部点を60秒。下肢へ放散なら受診。"}}, "pro": {"victim": {"zh": "臀深層/坐骨神經出口受壓", "en": "Deep glute / sciatic outlet compression", "ja": "深部殿・坐骨神経出口の圧迫"}, "culprit": {"zh": "梨狀肌痙攣；臀大肌/外旋肌失衡", "en": "Piriformis spasm; glute max/ER imbalance", "ja": "梨状筋の攣縮；大殿筋/外旋筋の不均衡"}, "track": {"zh": "螺旋線 / 深前線後段", "en": "Spiral / posterior DFL", "ja": "スパイラル/DFL後部"}, "axis": {"zh": "Z(髖外旋) + Y(髖伸)", "en": "Z (hip ER) + Y (hip ext)", "ja": "Z(股外旋)+Y(股伸展)"}, "calibration": {"zh": "梨狀肌釋放 → 臀大肌再教育", "en": "Piriformis release → glute max re-ed", "ja": "梨状筋リリース→大殿筋再教育"}}}, {"id": "BM-012", "category": "both", "regions": ["hip_L", "hip_R", "thigh_L", "thigh_R"], "action": "DEPRESS", "torque": 4, "muscles": {"victim": ["hip_capsule"], "culprit": ["tfl"]}, "tool": {"zh": "滾筒/硬球+Mini Band", "en": "Roller/ball + mini band", "ja": "ローラー/ボール+ミニバンド"}, "name": {"zh": "彈響髖 / 髖關節卡死", "en": "Snapping hip / locked hip", "ja": "弾発股 / 股関節ロック"}, "plain": {"part": {"zh": "底盤避震器(轉彎球頭)卡死、缺潤滑", "en": "Chassis shock (steering ball-joint) seized, no lube", "ja": "シャシーのショック(ボールジョイント)が固着"}, "cause": {"zh": "久坐讓『前口袋』肌肉縮短，把大腿骨頭往上鎖死。", "en": "Sitting shortens the 'front-pocket' muscle, jamming the femoral head up.", "ja": "座位で『前ポケット』の筋が短縮し大腿骨頭を上方固定。"}, "repair": {"zh": "滾筒壓前口袋微前傾滾1分鐘逼關節頭歸位；怪獸走路20步。", "en": "Roll the front pocket, lean in 1 min to glide the head down; monster-walk ×20.", "ja": "前ポケットを前傾で1分転がし関節頭を下へ；モンスターウォーク×20。"}}, "pro": {"victim": {"zh": "髖關節囊前側卡緊、前屈受限", "en": "Anterior hip-capsule tightness; limited flexion", "ja": "股関節包前方の硬さ・屈曲制限"}, "culprit": {"zh": "TFL與股直肌近端縮短把股骨頭上鎖；臀中/大無力", "en": "Short proximal TFL/rectus femoris jams femoral head; weak glutes", "ja": "TFL/大腿直筋近位の短縮で骨頭固定；殿筋弱化"}, "track": {"zh": "外側線 / 螺旋線", "en": "Lateral / Spiral Line", "ja": "ラテラル/スパイラルライン"}, "axis": {"zh": "Y(骨盆前傾) + Z(大腿內旋)", "en": "Y (APT) + Z (femoral IR)", "ja": "Y(骨盤前傾)+Z(大腿内旋)"}, "calibration": {"zh": "關節囊下壓後移滑動(DEPRESS) → 臀中肌激活", "en": "Inferior/posterior capsule glide (DEPRESS) → glute med", "ja": "下後方の関節包グライド→中殿筋活性"}}}, {"id": "BM-013", "category": "gym", "regions": ["knee_L", "knee_R", "hip_L", "hip_R"], "action": "RELEASE_UPGRADE", "torque": 4, "muscles": {"victim": ["knee_medial"], "culprit": ["tfl", "glute_med"]}, "tool": {"zh": "滾筒+Mini Band", "en": "Roller + mini band", "ja": "ローラー+ミニバンド"}, "name": {"zh": "深蹲膝內夾 / 髕骨外翻", "en": "Knee valgus in squats", "ja": "スクワット膝内入り"}, "plain": {"part": {"zh": "下蹲時前輪往內塌、咬胎", "en": "Front wheels cave inward on descent, scrubbing", "ja": "しゃがむと前輪が内に倒れる"}, "cause": {"zh": "大腿外側上方太緊+屁股側邊沒力，蹲下膝往內夾。", "en": "Tight outer-upper thigh + weak side glute caves the knee in.", "ja": "外側上部が硬く側部殿筋が弱で膝が内へ。"}, "repair": {"zh": "滾筒壓前口袋(TFL)1分鐘；怪獸走路20下重啟臀中肌。", "en": "Roll TFL 1 min; monster-walk ×20 to wake glute med.", "ja": "TFLを1分；モンスターウォーク×20で中殿筋起動。"}}, "pro": {"victim": {"zh": "髕骨內側/膝內側韌帶受張", "en": "Medial patella / MCL strain", "ja": "膝蓋内側・内側側副靱帯のストレス"}, "culprit": {"zh": "TFL緊+臀中肌無力", "en": "Tight TFL + weak glute med", "ja": "TFL緊張+中殿筋弱化"}, "track": {"zh": "螺旋線 / 外側線", "en": "Spiral / Lateral Line", "ja": "スパイラル/ラテラルライン"}, "axis": {"zh": "X(膝內收) + Z(脛骨內旋)", "en": "X (knee adduction) + Z (tibial IR)", "ja": "X(膝内転)+Z(脛骨内旋)"}, "calibration": {"zh": "TFL釋放 → 臀中肌外展", "en": "TFL release → glute-med abduction", "ja": "TFLリリース→中殿筋外転"}}}, {"id": "BM-014", "category": "gym", "regions": ["thigh_L", "thigh_R", "knee_L", "knee_R"], "action": "RELEASE_UPGRADE", "torque": 3, "muscles": {"victim": ["knee_lateral"], "culprit": ["tfl", "glute_med"]}, "tool": {"zh": "滾筒+臀中肌強化", "en": "Roller + glute-med work", "ja": "ローラー+中殿筋強化"}, "name": {"zh": "跑步膝 / 髂脛束症候群", "en": "Runner's knee / ITBS", "ja": "ランナー膝 / 腸脛靭帯炎"}, "plain": {"part": {"zh": "大腿外側拉桿過緊、磨到膝外側", "en": "Outer-thigh tie-rod too tight, grinding the knee", "ja": "外腿のロッドが張り膝外側を擦る"}, "cause": {"zh": "跑/騎太多，大腿外側整條繃緊磨膝外側。源頭在上端TFL與屁股。", "en": "Too much run/bike tightens the whole outer thigh; root is upper TFL + glutes.", "ja": "走/漕ぎ過多で外腿全体が張る。原因は上部TFLと殿筋。"}, "repair": {"zh": "重點滾TFL上端與臀部1分鐘(膝痛點少重壓)；側棒式15下。", "en": "Roll upper TFL/glutes 1 min (avoid the sore knee spot); side plank ×15.", "ja": "上部TFL/殿を1分(膝の痛点は避ける)；サイドプランク×15。"}}, "pro": {"victim": {"zh": "膝外側(股骨外上髁/Gerdy)摩擦", "en": "Lateral knee (lat epicondyle/Gerdy) friction", "ja": "膝外側(外側上顆/Gerdy)の摩擦"}, "culprit": {"zh": "髂脛束/TFL/股外側肌張力高；臀中/大無力", "en": "High ITB/TFL/vastus lat tension; weak glutes", "ja": "腸脛靭帯/TFL/外側広筋の高張力；殿筋弱化"}, "track": {"zh": "外側線 / 螺旋線", "en": "Lateral / Spiral Line", "ja": "ラテラル/スパイラルライン"}, "axis": {"zh": "X(膝冠狀控制) + Y(重複屈伸)", "en": "X (frontal knee control) + Y (repetitive)", "ja": "X(前額面制御)+Y(反復)"}, "calibration": {"zh": "TFL上端釋放 → 髖外展穩定", "en": "Upper-TFL release → hip-abduction stability", "ja": "上部TFLリリース→股外転安定"}}}, {"id": "BM-015", "category": "gym", "regions": ["calf_L", "calf_R", "foot_L", "foot_R"], "action": "MOBILIZE", "torque": 3, "muscles": {"victim": ["ankle_front"], "culprit": ["gastroc_soleus"]}, "tool": {"zh": "滾筒+踝鬆動", "en": "Roller + ankle mob", "ja": "ローラー+足首モビ"}, "name": {"zh": "蹲不深 / 足踝背屈受限", "en": "Limited ankle dorsiflexion", "ja": "足首背屈制限"}, "plain": {"part": {"zh": "後輪驅動軸卡死、蹲不下去", "en": "Rear drive-axle seized; can't squat down", "ja": "後輪駆動軸が固着でしゃがめない"}, "cause": {"zh": "小腿後側太緊+腳踝缺空間，一蹲深腳跟浮起。", "en": "Tight calves + no ankle room float the heel on deep squats.", "ja": "ふくらはぎが硬く足首に余裕なく踵が浮く。"}, "repair": {"zh": "滾小腿後側1分鐘；弓箭步推牆膝過腳尖15下/邊。", "en": "Roll calves 1 min; knee-over-toe wall lunge ×15/side.", "ja": "ふくらはぎ1分；壁ランジ膝つま先越え×15/側。"}}, "pro": {"victim": {"zh": "踝前/距骨後滑動受限", "en": "Anterior ankle / restricted talar glide", "ja": "足首前部・距骨後方滑り制限"}, "culprit": {"zh": "腓腸肌+比目魚肌緊；踝後關節囊硬", "en": "Tight gastroc+soleus; stiff posterior capsule", "ja": "腓腹筋+ヒラメ筋緊張；後方関節包硬化"}, "track": {"zh": "淺體後線 (SBL)", "en": "Superficial Back Line", "ja": "スーパーフィシャル・バックライン"}, "axis": {"zh": "Y(踝背屈) + Z(代償旋前)", "en": "Y (dorsiflexion) + Z (compensatory pronation)", "ja": "Y(背屈)+Z(代償回内)"}, "calibration": {"zh": "小腿釋放 → 距骨後滑動 + 脛前肌", "en": "Calf release → talar glide + tib-ant", "ja": "下腿リリース→距骨グライド+前脛骨筋"}}}, {"id": "BM-016", "category": "both", "regions": ["foot_L", "foot_R", "calf_L", "calf_R"], "action": "RELEASE", "torque": 3, "muscles": {"victim": ["plantar_fascia"], "culprit": ["gastroc_soleus", "plantar_fascia"]}, "tool": {"zh": "筋膜球+小腿伸展", "en": "Fascia ball + calf stretch", "ja": "筋膜ボール+下腿ストレッチ"}, "name": {"zh": "足底筋膜炎 / 晨起足底刺痛", "en": "Plantar fasciitis / morning heel pain", "ja": "足底筋膜炎 / 起床時の足裏痛"}, "plain": {"part": {"zh": "輪胎胎面接地層撕裂、冷車最痛", "en": "Tire-tread contact layer torn; worst cold", "ja": "タイヤ接地層が裂け、冷間が最痛"}, "cause": {"zh": "久站/久跑讓腳底筋膜+小腿繃緊，第一步最刺。", "en": "Standing/running tightens the sole + calf; first step stings.", "ja": "立位/走行で足底+下腿が張り、一歩目が痛い。"}, "repair": {"zh": "坐姿球從腳跟滾到腳趾1分鐘，務必鬆小腿；晨起前先勾腳板。", "en": "Seated, roll heel-to-toe 1 min; also release calf; dorsiflex before standing.", "ja": "座位で踵→爪先1分、下腿も緩める；起床前に背屈。"}}, "pro": {"victim": {"zh": "足底筋膜/跟骨內側結節", "en": "Plantar fascia / medial calcaneal tubercle", "ja": "足底筋膜/踵骨内側結節"}, "culprit": {"zh": "小腿後肌+足底筋膜緊(SBL)；足內在肌無力", "en": "Tight calf + plantar fascia (SBL); weak foot intrinsics", "ja": "下腿後面+足底筋膜緊張(SBL)；足内在筋弱化"}, "track": {"zh": "淺體後線 (SBL) 最底端", "en": "Superficial Back Line (base)", "ja": "SBL 最下端"}, "axis": {"zh": "Y(推進/絞盤) + Z(足弓塌)", "en": "Y (windlass) + Z (arch collapse)", "ja": "Y(ウィンドラス)+Z(アーチ低下)"}, "calibration": {"zh": "足底+小腿釋放 → 足內在肌短足", "en": "Plantar+calf release → short-foot intrinsics", "ja": "足底+下腿リリース→ショートフット"}}}, {"id": "BM-017", "category": "both", "regions": ["hip_L", "hip_R", "foot_L", "foot_R"], "action": "RELEASE_UPGRADE", "torque": 3, "muscles": {"victim": ["gait_line"], "culprit": ["hip_ext_rotators", "tfl"]}, "tool": {"zh": "按摩球+髖內旋訓練", "en": "Ball + hip-IR drill", "ja": "ボール+股内旋ドリル"}, "name": {"zh": "鴨子步 / 髖外旋代償", "en": "Out-toeing gait", "ja": "がに股 / 外旋代償"}, "plain": {"part": {"zh": "兩個前輪都往外開、像企鵝走", "en": "Both front wheels splayed out, penguin walk", "ja": "両前輪が外向き、ペンギン歩き"}, "cause": {"zh": "屁股深處外旋肌緊+內旋控制弱，腳尖外八。", "en": "Tight deep ER + weak IR control toes you out.", "ja": "深部外旋筋緊張+内旋制御弱で爪先外向き。"}, "repair": {"zh": "鬆臀深外旋肌1分鐘；坐姿髖內旋20下+短足踩地。", "en": "Release deep glute ER 1 min; seated hip-IR ×20 + short-foot.", "ja": "深部外旋筋1分；座位股内旋×20+ショートフット。"}}, "pro": {"victim": {"zh": "髖/膝/足弓力線外旋偏移", "en": "Hip/knee/arch ER-biased line", "ja": "股/膝/アーチの外旋偏位"}, "culprit": {"zh": "髖深外旋肌+TFL失衡；內旋與足內在肌無力", "en": "Deep ER + TFL imbalance; weak IR & foot intrinsics", "ja": "深部外旋+TFL不均衡；内旋・足内在筋弱化"}, "track": {"zh": "螺旋線 / 深前線", "en": "Spiral / Deep Front Line", "ja": "スパイラル/ディープフロント"}, "axis": {"zh": "Z(髖外旋) + X(足弓/膝對位)", "en": "Z (hip ER) + X (arch/knee align)", "ja": "Z(股外旋)+X(アーチ/膝整列)"}, "calibration": {"zh": "外旋肌釋放 → 髖內旋+短足", "en": "ER release → hip IR + short-foot", "ja": "外旋筋リリース→股内旋+ショートフット"}}}, {"id": "BM-018", "category": "gym", "regions": ["chest", "shoulder_L", "shoulder_R"], "action": "RELEASE_UPGRADE", "torque": 3, "muscles": {"victim": ["scapula_medial"], "culprit": ["serratus_anterior", "pec_minor"]}, "tool": {"zh": "按摩球+Serratus Punch", "en": "Ball + serratus punch", "ja": "ボール+セラタスパンチ"}, "name": {"zh": "臥推手肘顫抖 / 前鋸肌失能", "en": "Shaky bench elbows / serratus failure", "ja": "ベンチ肘ブレ / 前鋸筋不全"}, "plain": {"part": {"zh": "推桿時砲塔底座沒鎖緊、整支抖", "en": "Turret base unlocked on press; whole bar shakes", "ja": "プレスで砲塔基部が緩みバーが震える"}, "cause": {"zh": "肋骨側鋸齒馬達沒出力，肩胛在板凳上滑，力抖到手肘。", "en": "Serrated motor idle; scapula slides on the bench; shake reaches the elbow.", "ja": "鋸歯モーター不発で肩甲骨が滑り肘まで震える。"}, "repair": {"zh": "鬆胸小肌45秒；啞鈴前鋸肌出拳15下;臥推時肩胛後收下壓貼穩。", "en": "Release pec minor 45s; DB serratus punch ×15; set scapula down/back on bench.", "ja": "小胸筋45秒；ダンベル・セラタスパンチ×15；肩甲を下制後退で固定。"}}, "pro": {"victim": {"zh": "肩胛浮動致肘端顫抖", "en": "Scapular instability → elbow tremor", "ja": "肩甲不安定→肘の振戦"}, "culprit": {"zh": "前鋸肌無力；胸小肌緊", "en": "Weak serratus; tight pec minor", "ja": "前鋸筋弱化；小胸筋緊張"}, "track": {"zh": "螺旋線 / 深前臂線", "en": "Spiral / DFAL", "ja": "スパイラル/DFAL"}, "axis": {"zh": "Z(肩胛-胸廓穩定)", "en": "Z (scapulo-thoracic stability)", "ja": "Z(肩甲胸郭の安定)"}, "calibration": {"zh": "胸小肌釋放 → 前鋸肌出拳+肩胛平台", "en": "Pec-minor release → serratus punch + scap platform", "ja": "小胸筋リリース→セラタスパンチ+肩甲プラットフォーム"}}}, {"id": "BM-019", "category": "gym", "regions": ["pelvis", "abdomen"], "action": "RELEASE_UPGRADE", "torque": 3, "muscles": {"victim": ["lumbar_spine"], "culprit": ["lats", "hip_flexors"]}, "tool": {"zh": "滾筒+死蟲式", "en": "Roller + dead bug", "ja": "ローラー+デッドバグ"}, "name": {"zh": "肩推過度塌腰 / 核心漏電", "en": "OHP lumbar over-extension / core leak", "ja": "OHP腰反り / 体幹リーク"}, "plain": {"part": {"zh": "舉高時車架大樑往後折、底盤漏氣", "en": "Frame folds back overhead; chassis leaks pressure", "ja": "頭上で大梁が後折れ、シャシー圧抜け"}, "cause": {"zh": "舉過頭肩活動度不夠，靠折腰借力，核心氣壓外漏。", "en": "Not enough overhead room, so you fold the back and leak core pressure.", "ja": "頭上の可動性不足で腰を反り体幹圧が漏れる。"}, "repair": {"zh": "鬆闊背+髖屈肌各45秒；90-90呼吸+死蟲式10下，推舉夾臀收肋。", "en": "Release lat+hip flexor 45s; 90-90 breathing + dead bug ×10; brace glutes/ribs when pressing.", "ja": "広背+股屈筋各45秒；90-90呼吸+デッドバグ×10；プレス時に殿筋/肋を締める。"}}, "pro": {"victim": {"zh": "腰椎/胸腰交界過伸", "en": "Lumbar / thoracolumbar over-extension", "ja": "腰椎・胸腰移行部の過伸展"}, "culprit": {"zh": "闊背+髖屈肌緊限制過頭；腹橫肌/臀無力", "en": "Tight lat+hip flexor limit overhead; weak TVA/glutes", "ja": "広背+股屈筋が頭上制限；腹横筋/殿筋弱化"}, "track": {"zh": "深前線 / 淺前線", "en": "Deep Front / Front Line", "ja": "ディープフロント/フロントライン"}, "axis": {"zh": "Y(腰椎過伸) + Z(肋骨外翻)", "en": "Y (lumbar hyperext) + Z (rib flare)", "ja": "Y(腰椎過伸)+Z(肋骨フレア)"}, "calibration": {"zh": "闊背/髖屈肌釋放 → 腹橫肌+臀核心", "en": "Lat/hip-flexor release → TVA+glute core", "ja": "広背/股屈筋リリース→腹横筋+殿筋"}}}, {"id": "BM-020", "category": "gym", "regions": ["chest", "abdomen", "thigh_L", "thigh_R"], "action": "RELEASE_UPGRADE", "torque": 3, "muscles": {"victim": ["lumbar_spine"], "culprit": ["hamstrings", "erector_spinae"]}, "tool": {"zh": "滾筒/球+髖鉸鏈", "en": "Roller/ball + hip hinge", "ja": "ローラー/ボール+ヒップヒンジ"}, "name": {"zh": "硬舉起步圓背 / 後側鏈斷線", "en": "Deadlift round-back setup", "ja": "デッドリフト丸まり背中"}, "plain": {"part": {"zh": "起步時整條傳動大樑彎掉、後鏈脫鉤", "en": "Drive beam bends at setup; posterior chain unhooks", "ja": "セットアップで大梁が曲がり後鎖が外れる"}, "cause": {"zh": "大腿後側太緊讓骨盆轉不動，只好彎腰湊高度。", "en": "Tight hamstrings lock the pelvis, so you round to reach the bar.", "ja": "ハムが硬く骨盤が回らず腰で帳尻合わせ。"}, "repair": {"zh": "鬆大腿後側1分鐘；對牆髖鉸鏈臀後推15下，闊背把槓拉貼身。", "en": "Release hamstrings 1 min; wall hip-hinge ×15; lat-pull the bar to your body.", "ja": "ハム1分；壁ヒップヒンジ×15；広背でバーを体へ。"}}, "pro": {"victim": {"zh": "腰椎/胸腰交界負重屈曲剪力", "en": "Lumbar flexion shear under load", "ja": "荷重下の腰椎屈曲剪断"}, "culprit": {"zh": "膕繩肌緊限制髖鉸鏈；豎脊肌/核心撐不住", "en": "Tight hamstrings limit hinge; erectors/core can't hold neutral", "ja": "ハム短縮でヒンジ制限；起立筋/体幹が中立を保てず"}, "track": {"zh": "淺體後線 (SBL) 整條", "en": "Superficial Back Line (whole)", "ja": "SBL 全体"}, "axis": {"zh": "Y(負重屈曲) + Z(支撐流失)", "en": "Y (loaded flexion) + Z (bracing loss)", "ja": "Y(荷重屈曲)+Z(支持喪失)"}, "calibration": {"zh": "膕繩肌釋放 → 髖鉸鏈+闊背鎖定", "en": "Hamstring release → hip hinge + lat lock", "ja": "ハムリリース→ヒンジ+広背ロック"}}}], "culprits": [{"id": "brachioradialis", "mesh": "Brachioradialis", "fault_ref": ["BM-001"], "name_plain": {"zh": "前臂大拇指側肌肉", "en": "Thumb-side forearm muscle", "ja": "前腕の親指側の筋"}, "name_pro": {"zh": "肱橈肌", "en": "Brachioradialis", "ja": "腕橈骨筋"}}, {"id": "wrist_extensors", "mesh": "Extensor_carpi_radialis", "fault_ref": ["BM-006"], "name_plain": {"zh": "前臂背側伸肌群", "en": "Back-of-forearm extensors", "ja": "前腕背側の伸筋群"}, "name_pro": {"zh": "橈側伸腕短肌(ECRB)", "en": "ECRB / extensors", "ja": "ECRB・伸筋群"}}, {"id": "pec_minor", "mesh": "Pectoralis_minor", "fault_ref": ["BM-002", "BM-005", "BM-007", "BM-018"], "name_plain": {"zh": "肩前深層小肌", "en": "Deep front-shoulder muscle", "ja": "肩前の深部小筋"}, "name_pro": {"zh": "胸小肌", "en": "Pectoralis minor", "ja": "小胸筋"}}, {"id": "suboccipitals", "mesh": "Suboccipitals", "fault_ref": ["BM-003"], "name_plain": {"zh": "後腦底小肌群", "en": "Skull-base muscles", "ja": "後頭下の小筋群"}, "name_pro": {"zh": "枕下肌群", "en": "Suboccipitals", "ja": "後頭下筋群"}}, {"id": "upper_trap", "mesh": "Trapezius_upper", "fault_ref": ["BM-004"], "name_plain": {"zh": "脖子到肩斜坡肌", "en": "Neck-to-shoulder slope", "ja": "首から肩の斜面の筋"}, "name_pro": {"zh": "上斜方肌/提肩胛", "en": "Upper trap / levator", "ja": "僧帽筋上部/肩甲挙筋"}}, {"id": "serratus_anterior", "mesh": "Serratus_anterior", "fault_ref": ["BM-005", "BM-018"], "name_plain": {"zh": "肋骨側鋸齒肌", "en": "Rib-side serrated muscle", "ja": "肋骨側の鋸歯状筋"}, "name_pro": {"zh": "前鋸肌", "en": "Serratus anterior", "ja": "前鋸筋"}}, {"id": "infraspinatus", "mesh": "Infraspinatus", "fault_ref": ["BM-007"], "name_plain": {"zh": "肩胛背面三角肌", "en": "Back-of-scapula muscle", "ja": "肩甲背面の筋"}, "name_pro": {"zh": "棘下肌(外旋肌袖)", "en": "Infraspinatus", "ja": "棘下筋"}}, {"id": "lats", "mesh": "Latissimus_dorsi", "fault_ref": ["BM-007", "BM-019"], "name_plain": {"zh": "腋下後方大背肌", "en": "Under-arm back muscle", "ja": "脇下後方の背筋"}, "name_pro": {"zh": "闊背肌", "en": "Latissimus dorsi", "ja": "広背筋"}}, {"id": "psoas", "mesh": "Psoas_major", "fault_ref": ["BM-008"], "name_plain": {"zh": "肚子深處連腰椎的肌肉", "en": "Deep belly-to-spine muscle", "ja": "腹深部から腰椎の筋"}, "name_pro": {"zh": "腰大肌", "en": "Psoas", "ja": "腸腰筋(大腰筋)"}}, {"id": "hip_flexors", "mesh": "Rectus_femoris", "fault_ref": ["BM-009", "BM-019"], "name_plain": {"zh": "大腿根前側肌", "en": "Front hip/thigh muscle", "ja": "股の前側の筋"}, "name_pro": {"zh": "髖屈肌(股直肌)", "en": "Hip flexors / rectus femoris", "ja": "股屈筋・大腿直筋"}}, {"id": "erector_spinae", "mesh": "Erector_spinae", "fault_ref": ["BM-009", "BM-020"], "name_plain": {"zh": "脊椎兩側長肌", "en": "Spine-side long muscles", "ja": "脊柱両側の長い筋"}, "name_pro": {"zh": "豎脊肌", "en": "Erector spinae", "ja": "脊柱起立筋"}}, {"id": "glute_max", "mesh": "Gluteus_maximus", "fault_ref": ["BM-009"], "name_plain": {"zh": "屁股最大塊肌", "en": "Big butt muscle", "ja": "お尻の最大筋"}, "name_pro": {"zh": "臀大肌", "en": "Gluteus maximus", "ja": "大殿筋"}}, {"id": "ql", "mesh": "Quadratus_lumborum", "fault_ref": ["BM-010"], "name_plain": {"zh": "後腰側方深肌", "en": "Side-of-low-back muscle", "ja": "腰の側方深部筋"}, "name_pro": {"zh": "腰方肌", "en": "Quadratus lumborum", "ja": "腰方形筋"}}, {"id": "glute_med", "mesh": "Gluteus_medius", "fault_ref": ["BM-010", "BM-013", "BM-014"], "name_plain": {"zh": "屁股外側上緣肌", "en": "Side-glute stabilizer", "ja": "お尻の外側上部の筋"}, "name_pro": {"zh": "臀中肌", "en": "Gluteus medius", "ja": "中殿筋"}}, {"id": "piriformis", "mesh": "Piriformis", "fault_ref": ["BM-011"], "name_plain": {"zh": "臀深部小肌", "en": "Deep glute muscle", "ja": "深部の殿筋"}, "name_pro": {"zh": "梨狀肌", "en": "Piriformis", "ja": "梨状筋"}}, {"id": "tfl", "mesh": "Tensor_fasciae_latae", "fault_ref": ["BM-012", "BM-013", "BM-014"], "name_plain": {"zh": "前口袋大腿外上肌", "en": "Front-pocket outer-thigh muscle", "ja": "前ポケットの外腿筋"}, "name_pro": {"zh": "闊筋膜張肌(TFL)", "en": "Tensor fasciae latae", "ja": "大腿筋膜張筋(TFL)"}}, {"id": "gastroc_soleus", "mesh": "Gastrocnemius", "fault_ref": ["BM-015", "BM-016"], "name_plain": {"zh": "小腿肚後側肌", "en": "Calf muscles", "ja": "ふくらはぎの筋"}, "name_pro": {"zh": "腓腸肌+比目魚肌", "en": "Gastroc + soleus", "ja": "腓腹筋+ヒラメ筋"}}, {"id": "plantar_fascia", "mesh": "Plantar_fascia", "fault_ref": ["BM-016"], "name_plain": {"zh": "腳底筋膜層", "en": "Sole fascia", "ja": "足底の筋膜"}, "name_pro": {"zh": "足底筋膜", "en": "Plantar fascia", "ja": "足底筋膜"}}, {"id": "hip_ext_rotators", "mesh": "Deep_hip_rotators", "fault_ref": ["BM-017"], "name_plain": {"zh": "髖深層外旋肌", "en": "Deep hip rotators", "ja": "股深部の外旋筋"}, "name_pro": {"zh": "髖深層外旋肌群", "en": "Deep hip external rotators", "ja": "股関節深部外旋筋群"}}, {"id": "hamstrings", "mesh": "Hamstrings", "fault_ref": ["BM-020"], "name_plain": {"zh": "大腿後側繩狀肌", "en": "Back-of-thigh muscles", "ja": "腿裏のハム筋"}, "name_pro": {"zh": "膕繩肌", "en": "Hamstrings", "ja": "ハムストリングス"}}], "symptoms": [{"id": "wrist_radial_pain", "region": "forearm_R", "label": {"zh": "手腕大拇指側凸骨痛", "en": "Thumb-side wrist bump pain", "ja": "手首の親指側の突起が痛い"}, "edges": [{"culprit": "brachioradialis", "w": 0.9, "axis": "Y"}]}, {"id": "elbow_outer_pain", "region": "forearm_R", "label": {"zh": "手肘外側痛(滑鼠/提重)", "en": "Outer elbow pain (mouse/lifting)", "ja": "肘の外側が痛い(マウス/重量)"}, "edges": [{"culprit": "wrist_extensors", "w": 0.9, "axis": "Y"}]}, {"id": "rounded_shoulders", "region": "chest", "label": {"zh": "圓肩/駝背", "en": "Rounded shoulders / hunch", "ja": "巻き肩・猫背"}, "edges": [{"culprit": "pec_minor", "w": 0.8, "axis": "Y"}, {"culprit": "serratus_anterior", "w": 0.4, "axis": "Z"}]}, {"id": "shoulder_pinch_overhead", "region": "shoulder_R", "label": {"zh": "手舉高肩膀卡痛", "en": "Pinch when raising the arm", "ja": "腕を上げると肩が痛む"}, "edges": [{"culprit": "pec_minor", "w": 0.6, "axis": "Z"}, {"culprit": "lats", "w": 0.5, "axis": "Z"}, {"culprit": "infraspinatus", "w": 0.5, "axis": "Z"}]}, {"id": "scapula_wing", "region": "chest", "label": {"zh": "肩胛骨翹起/推不穩", "en": "Winging scapula / unstable push", "ja": "肩甲骨が浮く/押しが不安定"}, "edges": [{"culprit": "serratus_anterior", "w": 0.9, "axis": "Z"}, {"culprit": "pec_minor", "w": 0.3, "axis": "Z"}]}, {"id": "neck_forward_headache", "region": "neck", "label": {"zh": "脖子前傾/後腦緊頭痛", "en": "Forward neck / skull-base headache", "ja": "首前傾/後頭部の頭痛"}, "edges": [{"culprit": "suboccipitals", "w": 0.85, "axis": "Y"}]}, {"id": "uneven_shoulders", "region": "neck", "label": {"zh": "兩肩高低不一", "en": "Uneven shoulder height", "ja": "肩の高さが左右違う"}, "edges": [{"culprit": "upper_trap", "w": 0.8, "axis": "X"}, {"culprit": "ql", "w": 0.3, "axis": "X"}]}, {"id": "low_back_stiff_stand", "region": "pelvis", "label": {"zh": "久坐後起立腰挺不直", "en": "Can't straighten low back after sitting", "ja": "座位後に腰が伸ばしにくい"}, "edges": [{"culprit": "psoas", "w": 0.7, "axis": "Y"}, {"culprit": "hip_flexors", "w": 0.6, "axis": "Y"}, {"culprit": "erector_spinae", "w": 0.4, "axis": "Y"}]}, {"id": "anterior_pelvic_tilt", "region": "pelvis", "label": {"zh": "小腹凸/骨盆前傾", "en": "Belly-out / anterior pelvic tilt", "ja": "下腹ぽっこり/骨盤前傾"}, "edges": [{"culprit": "hip_flexors", "w": 0.7, "axis": "Y"}, {"culprit": "erector_spinae", "w": 0.5, "axis": "Y"}, {"culprit": "glute_max", "w": 0.5, "axis": "Y"}]}, {"id": "pelvis_side_tilt", "region": "pelvis", "label": {"zh": "骨盆一邊高/站歪", "en": "One hip higher / tilted stance", "ja": "片側の骨盤が高い"}, "edges": [{"culprit": "ql", "w": 0.7, "axis": "X"}, {"culprit": "glute_med", "w": 0.6, "axis": "X"}]}, {"id": "deep_glute_sciatic", "region": "hip_R", "label": {"zh": "臀深處痛/坐久麻", "en": "Deep glute pain / numb when sitting", "ja": "深部殿が痛い/座るとしびれ"}, "edges": [{"culprit": "piriformis", "w": 0.85, "axis": "Z"}], "redflag": true}, {"id": "hip_lock_snap", "region": "hip_R", "label": {"zh": "髖關節卡死/彈響", "en": "Hip locks / snaps", "ja": "股関節がロック/弾発"}, "edges": [{"culprit": "tfl", "w": 0.85, "axis": "Y", "action": "DEPRESS"}]}, {"id": "knee_caves_squat", "region": "knee_R", "label": {"zh": "深蹲膝蓋往內夾", "en": "Knees cave in on squats", "ja": "スクワットで膝が内に入る"}, "edges": [{"culprit": "tfl", "w": 0.7, "axis": "X"}, {"culprit": "glute_med", "w": 0.7, "axis": "X"}]}, {"id": "outer_knee_run", "region": "knee_R", "label": {"zh": "跑步膝蓋外側痛", "en": "Outer knee pain when running", "ja": "走ると膝外側が痛い"}, "edges": [{"culprit": "tfl", "w": 0.7, "axis": "X"}, {"culprit": "glute_med", "w": 0.6, "axis": "X"}]}, {"id": "cant_squat_deep", "region": "calf_R", "label": {"zh": "蹲不深/腳跟浮起", "en": "Can't squat deep / heels lift", "ja": "深くしゃがめない/踵浮く"}, "edges": [{"culprit": "gastroc_soleus", "w": 0.8, "axis": "Y"}]}, {"id": "heel_morning_pain", "region": "foot_R", "label": {"zh": "晨起腳底刺痛", "en": "Morning heel/sole pain", "ja": "起床時の足裏痛"}, "edges": [{"culprit": "plantar_fascia", "w": 0.7, "axis": "Y"}, {"culprit": "gastroc_soleus", "w": 0.6, "axis": "Y"}]}, {"id": "out_toeing", "region": "foot_R", "label": {"zh": "走路腳尖外八", "en": "Toes point outward when walking", "ja": "歩行で爪先が外向き"}, "edges": [{"culprit": "hip_ext_rotators", "w": 0.7, "axis": "Z"}, {"culprit": "tfl", "w": 0.4, "axis": "Z"}]}, {"id": "deadlift_round_back", "region": "abdomen", "label": {"zh": "硬舉/前彎下背圓掉", "en": "Round back on deadlift/bending", "ja": "デッドや前屈で背中が丸まる"}, "edges": [{"culprit": "hamstrings", "w": 0.8, "axis": "Y"}, {"culprit": "erector_spinae", "w": 0.4, "axis": "Y"}]}, {"id": "ohp_low_back_arch", "region": "abdomen", "label": {"zh": "肩推/舉高會塌腰", "en": "Low back arches when pressing overhead", "ja": "頭上挙上で腰が反る"}, "edges": [{"culprit": "lats", "w": 0.7, "axis": "Y"}, {"culprit": "hip_flexors", "w": 0.5, "axis": "Y"}]}, {"id": "bench_elbow_shake", "region": "chest", "label": {"zh": "臥推手肘顫抖", "en": "Elbows shake on bench press", "ja": "ベンチで肘が震える"}, "edges": [{"culprit": "serratus_anterior", "w": 0.8, "axis": "Z"}, {"culprit": "pec_minor", "w": 0.4, "axis": "Z"}]}], "lifts": [{"id": "SQUAT", "name": {"zh": "深蹲", "en": "Squat", "ja": "スクワット"}, "faults": [{"issue": {"zh": "膝蓋內夾", "en": "Knee valgus", "ja": "膝が内に入る"}, "axis": "X", "release": {"zh": "TFL/髂脛束/股外側肌", "en": "TFL/ITB/vastus lat", "ja": "TFL/腸脛靭帯/外側広筋"}, "upgrade": {"zh": "臀中肌/臀大肌", "en": "Glute med/max", "ja": "中殿筋/大殿筋"}, "plain": {"zh": "前輪往內塌 → 鬆大腿外上、喚醒屁股側邊。", "en": "Front wheels cave → release outer-upper thigh, wake side glute.", "ja": "前輪が内に → 外腿を緩め側部殿筋を起動。"}, "comp": {"zh": "鏡子正面看：下蹲或站起的瞬間，膝蓋往大拇趾方向倒；鞋底內側特別吃重。", "en": "Face a mirror: knees dive toward the big toes on the way down or up; inner soles take the load.", "ja": "正面の鏡：しゃがむ／立つ瞬間に膝が親指側へ倒れ、靴底の内側に荷重が乗る。"}, "cue": {"zh": "「膝蓋對準第 2、3 根腳趾」，想像用雙腳把地板往外撐開。", "en": "“Knees over toes 2–3” — imagine spreading the floor apart.", "ja": "「膝は第2・3趾へ」床を外へ裂くイメージ。"}, "test": {"zh": "空手蹲 5 下錄影：任何一下膝蓋內倒＝先降重量、做上面的補丁。", "en": "Film 5 bodyweight squats: any cave-in = drop the load and run the patch first.", "ja": "自重スクワット5回を撮影：1回でも内倒れ＝重量を下げてパッチから。"}}, {"issue": {"zh": "蹲不深/腳跟離地", "en": "Can't hit depth / heels lift", "ja": "深さ不足/踵浮く"}, "axis": "Y", "release": {"zh": "腓腸肌/比目魚肌", "en": "Gastroc/soleus", "ja": "腓腹筋/ヒラメ筋"}, "upgrade": {"zh": "脛前肌/足內在肌", "en": "Tib ant/foot intrinsics", "ja": "前脛骨筋/足内在筋"}, "plain": {"zh": "蹲不下去 → 鬆小腿、撬開腳踝空間。", "en": "Can't descend → release calf, open the ankle.", "ja": "しゃがめない → 下腿を緩め足首を開く。"}, "comp": {"zh": "蹲到一半腳跟浮起、上身突然前傾改用腰扛重量。", "en": "Heels float mid-descent and the torso pitches forward, so the low back takes over.", "ja": "途中で踵が浮き、上体が前に倒れて腰で担ぎ出す。"}, "cue": {"zh": "「腳跟釘在地上」，重心放在腳掌中間。", "en": "“Nail the heels down,” keep weight mid-foot.", "ja": "「踵を床に釘付け」荷重は足裏の中央。"}, "test": {"zh": "面壁深蹲測試：腳跟不離地能蹲到哪，就是今天的安全深度。", "en": "Wall-facing squat: your heel-down depth is today’s safe depth.", "ja": "壁向きスクワット：踵が浮かない深さが今日の安全深度。"}}, {"issue": {"zh": "蹲到底骨盆後捲（屁股眨眼）", "en": "Butt wink at the bottom", "ja": "ボトムで骨盤が巻く（バットウィンク）"}, "axis": "Y", "release": {"zh": "膕繩肌＋內收肌", "en": "Hamstrings + adductors", "ja": "ハムストリングス＋内転筋"}, "upgrade": {"zh": "核心呼吸支撐＋髖屈活動度", "en": "Bracing + hip-flexion mobility", "ja": "呼吸ブレーシング＋股関節可動性"}, "plain": {"zh": "蹲到最低點骨盆突然內捲、下背跟著圓掉——最後那一格深度先不要。鬆大腿後側與內側各 45 秒，蹲到「快捲之前」就停。", "en": "At the very bottom the pelvis tucks and the low back rounds — skip that last inch for now. Release hamstrings and inner thighs 45s each; squat to just above the tuck point.", "ja": "最深部で骨盤が巻いて腰が丸まる——その一段はまず封印。腿裏と内腿を各45秒リリースし、巻く直前で止める。"}, "comp": {"zh": "側面錄影看最低點：皮帶的角度突然翻轉＝骨盆在眨眼。", "en": "Side video at the bottom: the belt line suddenly flips = wink.", "ja": "横から撮影：ボトムでベルトの角度が急に反転＝ウィンク。"}, "cue": {"zh": "「胸口朝前、蹲進兩腳之間」——不要追深度。", "en": "“Chest proud, sit between your feet” — don’t chase depth.", "ja": "「胸を張って足の間へ座る」深さを追わない。"}, "test": {"zh": "仰躺抱膝到胸：骨盆提早離地的角度 ≈ 你目前的安全深度。", "en": "Lying knee-to-chest: where the pelvis lifts off ≈ your current safe depth.", "ja": "仰向けで膝を抱える：骨盤が浮く角度≈今の安全深度。"}}]}, {"id": "DEADLIFT", "name": {"zh": "硬舉", "en": "Deadlift", "ja": "デッドリフト"}, "faults": [{"issue": {"zh": "起步圓背", "en": "Round-back setup", "ja": "丸まった背中"}, "axis": "Y", "release": {"zh": "膕繩肌", "en": "Hamstrings", "ja": "ハムストリングス"}, "upgrade": {"zh": "豎脊肌/闊背鎖定", "en": "Erectors/lat lock", "ja": "起立筋/広背ロック"}, "plain": {"zh": "起步背彎 → 鬆大腿後側、用闊背拉直脊椎。", "en": "Back rounds → release hamstrings, lat-lock the spine.", "ja": "背が丸まる → ハムを緩め広背で背を固定。"}, "comp": {"zh": "起槓瞬間肩膀比屁股先動、背中段隆起一塊。", "en": "Shoulders rise before the hips and the mid-back humps at liftoff.", "ja": "挙上の瞬間に肩が尻より先に動き、背中の中段が盛り上がる。"}, "cue": {"zh": "「槓貼小腿、腋下夾緊，胸口和屁股同時起飛」。", "en": "“Bar on shins, armpits locked, chest and hips take off together.”", "ja": "「バーはすねに密着、脇を締め、胸と尻を同時に離陸」。"}, "test": {"zh": "手機側拍起槓前 1 秒：皮帶到後腦應接近一直線，隆起＝重量太重。", "en": "Side video 1s before liftoff: belt to head should be near one line; a hump = too heavy.", "ja": "横から撮影：ベルト〜後頭部がほぼ一直線か。盛り上がれば重すぎ。"}}, {"issue": {"zh": "鎖定時上身後仰過頭", "en": "Overextended lockout (leaning back)", "ja": "ロックアウトで反りすぎ"}, "axis": "Y", "release": {"zh": "髖屈肌＋豎脊肌", "en": "Hip flexors + erectors", "ja": "股屈筋＋脊柱起立筋"}, "upgrade": {"zh": "臀大肌終端收縮（站直夾臀）", "en": "Glute squeeze at lockout", "ja": "ロックアウトで殿筋を締める"}, "plain": {"zh": "站直就好，不要把鎖定變成「站姿下腰」。頂端夾屁股、肋骨收下來，槓自然貼在大腿前。", "en": "Stand tall — don’t turn lockout into a standing backbend. Squeeze the glutes, ribs down; the bar rests on your thighs.", "ja": "直立でOK。反り橋にしない。頂点で尻を締め肋骨を下げ、バーは腿の前で静止。"}, "comp": {"zh": "側面看：鎖定時皮帶扣朝向天花板＝仰過頭了。", "en": "Side view: the belt buckle points at the ceiling at lockout = too far.", "ja": "横から見る：ロックアウトでバックルが天井を向く＝反りすぎ。"}, "cue": {"zh": "「用屁股把骨盆推到身體正下方，然後停」。", "en": "“Glutes push the pelvis under you — then stop.”", "ja": "「尻で骨盤を体の真下へ、そこで止める」。"}, "test": {"zh": "空槓 5 下請旁人看頂端：有沒有「多送一下腰」？", "en": "5 empty-bar reps with a spotter watching the top: any extra hip push?", "ja": "空バー5回：頂点で腰を余分に送っていないか見てもらう。"}}]}, {"id": "BENCH_PRESS", "name": {"zh": "臥推", "en": "Bench Press", "ja": "ベンチプレス"}, "faults": [{"issue": {"zh": "手肘顫抖/肩前聳", "en": "Shaky elbows / shrug", "ja": "肘ブレ/肩すくみ"}, "axis": "Z", "release": {"zh": "胸小肌", "en": "Pec minor", "ja": "小胸筋"}, "upgrade": {"zh": "前鋸肌/下斜方", "en": "Serratus/lower trap", "ja": "前鋸筋/下部僧帽"}, "plain": {"zh": "推桿抖 → 鬆胸前、肩胛後收下壓成平台。", "en": "Bar shakes → release chest, set scapula as a platform.", "ja": "バーが震える → 胸前を緩め肩甲を台に。"}, "comp": {"zh": "推到一半肩膀離開板凳往前追槓，練完肩膀前側比胸痠。", "en": "Mid-press the shoulders leave the bench chasing the bar; afterwards the front delt is sorer than the chest.", "ja": "途中で肩がベンチから浮いてバーを追い、胸より肩前部が疲れる。"}, "cue": {"zh": "「肩胛骨收進後口袋再推」——推槓，不追槓。", "en": "“Tuck the shoulder blades into your back pockets, then press” — blades never chase the bar.", "ja": "「肩甲骨を後ろポケットに収めてから押す」。バーを追わない。"}, "test": {"zh": "空槓推 5 下，請旁人把手掌墊在肩胛下：全程壓著手掌＝合格。", "en": "5 empty-bar reps with a partner’s palm under your blade: constant pressure = pass.", "ja": "空バー5回、肩甲骨の下に手を敷いてもらい、常に圧が掛かれば合格。"}}]}, {"id": "OVERHEAD_PRESS", "name": {"zh": "肩推", "en": "Overhead Press", "ja": "オーバーヘッドプレス"}, "faults": [{"issue": {"zh": "塌腰/核心漏電", "en": "Lumbar over-extension", "ja": "腰反り/体幹リーク"}, "axis": "Y", "release": {"zh": "闊背肌/髖屈肌", "en": "Lat/hip flexor", "ja": "広背/股屈筋"}, "upgrade": {"zh": "腹橫肌/臀肌", "en": "TVA/glutes", "ja": "腹横筋/殿筋"}, "plain": {"zh": "舉高折腰 → 鬆闊背換活動度、收肋鎖骨盆。", "en": "Back folds → release lat for room, brace ribs/pelvis.", "ja": "腰が反る → 広背を緩め肋と骨盤を固定。"}, "comp": {"zh": "槓過頭的瞬間肋骨往外翻、皮帶前側被拉開，隔天腰痠。", "en": "Ribs flare the moment the bar passes the head; the low back is sore the next day.", "ja": "バーが頭上を通過する瞬間に肋骨が開き、翌日腰が張る。"}, "cue": {"zh": "「夾臀、肋骨收進口袋，再往天花板推」。", "en": "“Glutes tight, ribs zipped down, then press to the ceiling.”", "ja": "「尻を締め、肋骨を仕舞ってから天井へ押す」。"}, "test": {"zh": "背貼牆推空槓：後腰和牆的縫隙越推越大＝核心漏氣。", "en": "Back-to-wall press: the low-back gap growing with each rep = core leak.", "ja": "壁に背をつけてプレス：腰と壁の隙間が広がる＝体幹リーク。"}}, {"issue": {"zh": "全程聳肩、脖子先痠", "en": "Shrugging through the press (neck tires first)", "ja": "終始すくめ肩（首が先に疲れる）"}, "axis": "X", "release": {"zh": "上斜方肌＋提肩胛肌", "en": "Upper traps + levator scapulae", "ja": "僧帽筋上部＋肩甲挙筋"}, "upgrade": {"zh": "下斜方／前鋸肌上旋控制", "en": "Lower-trap / serratus upward-rotation control", "ja": "下部僧帽筋・前鋸筋の上方回旋"}, "plain": {"zh": "重量先降一級。想著「把槓推高」而不是「把肩膀抬高」；耳朵和肩膀之間留一根手指的空間。", "en": "Drop one plate. Think “push the bar tall,” not “lift the shoulders”; keep a finger of space between ear and shoulder.", "ja": "まず一段軽く。肩を上げずバーを高く。耳と肩の間に指一本分の距離を保つ。"}, "comp": {"zh": "鏡子正面：一出力耳朵和肩膀貼在一起，脖子比手先痠。", "en": "Mirror: ears meet shoulders on effort; the neck tires before the arms.", "ja": "正面の鏡：力むと耳と肩がくっつき、腕より首が先に疲れる。"}, "cue": {"zh": "「推高槓，不是抬高肩」。", "en": "“Press the bar up, not the shoulders.”", "ja": "「肩ではなくバーを上げる」。"}, "test": {"zh": "空手高舉過頭 10 下：脖子先痠＝聳肩代償中。", "en": "10 empty overhead reaches: neck fatigues first = shrug takeover.", "ja": "腕を頭上へ10回：首が先に疲れたら代償中。"}}]}, {"id": "ROW", "name": {"zh": "划船", "en": "Row", "ja": "ロウイング"}, "faults": [{"issue": {"zh": "划船變聳肩、脖子後側緊", "en": "The row turns into a shrug", "ja": "ロウがすくめ肩になる"}, "axis": "X", "release": {"zh": "上斜方肌", "en": "Upper traps", "ja": "僧帽筋上部"}, "upgrade": {"zh": "中下斜方＋菱形肌後收", "en": "Mid/low traps + rhomboid retraction", "ja": "中下部僧帽筋＋菱形筋の後退"}, "plain": {"zh": "先讓肩膀「離開耳朵」再開始拉：手肘往褲子後口袋的方向帶，胸口微挺。重到只能靠聳肩拉起＝降一級。", "en": "Set the shoulders away from the ears first, then row: drive the elbows toward your back pockets, chest proud. If only a shrug moves it, it’s too heavy.", "ja": "肩を耳から離してから引く。肘を後ろポケットへ、胸は軽く張る。すくめないと引けない重量は重すぎ。"}, "comp": {"zh": "每一下開始肩膀先往耳朵衝；練完脖子比背痠。", "en": "Shoulders jump to the ears at the start of every rep; the neck is sorer than the back afterwards.", "ja": "毎レップ肩が耳へ跳ね上がり、背中より首が疲れる。"}, "cue": {"zh": "「手肘找後口袋，肩膀找地板」。", "en": "“Elbows to the back pockets, shoulders to the floor.”", "ja": "「肘は後ろポケット、肩は床へ」。"}, "test": {"zh": "彈力帶划 10 下，另一手摸脖子到肩膀的斜坡：全程硬邦邦＝代償。", "en": "10 band rows while touching the neck-to-shoulder slope: rock-hard throughout = takeover.", "ja": "バンドロウ10回、首から肩の斜面に触れる：常にカチカチなら代償。"}}, {"issue": {"zh": "用腰甩起重量（身體前後晃）", "en": "Swinging the torso to move the weight", "ja": "上体を振って挙げる"}, "axis": "Y", "release": {"zh": "豎脊肌（過勞緊繃）", "en": "Erectors (overworked)", "ja": "脊柱起立筋（使いすぎ）"}, "upgrade": {"zh": "核心支撐＋闊背肌主導", "en": "Brace + lat-driven pull", "ja": "体幹固定＋広背筋主導"}, "plain": {"zh": "把身體角度鎖住：想像背上放了一杯水不能灑。降到「不晃也能拉 8 下」的重量，那才是背在練。", "en": "Lock the torso angle — imagine a cup of water on your back. Pick a weight you can row 8 times without swinging; that’s when the back trains.", "ja": "上体の角度を固定：背中のコップの水をこぼさない。振らずに8回引ける重量へ。それが背中に効く重さ。"}, "comp": {"zh": "側面看：軀幹每下擺動超過一個拳頭；隔天腰比背痠。", "en": "Side view: the torso swings more than a fist per rep; next day the low back is sorer than the lats.", "ja": "横から見て毎回拳一つ以上揺れる。翌日は背中より腰が痛い。"}, "cue": {"zh": "「身體是牆，手肘是門」。", "en": "“The torso is the wall; the elbows are the door.”", "ja": "「体は壁、肘はドア」。"}, "test": {"zh": "胸口靠在斜板上划 10 下：重量掉很多＝之前都是腰在划。", "en": "10 chest-supported rows: if the weight drops a lot, the swing was doing the work.", "ja": "チェストサポートロウ10回：重量が大きく落ちれば腰で引いていた証拠。"}}]}, {"id": "PULLDOWN", "name": {"zh": "滑輪下拉 / 引體", "en": "Pulldown / Pull-up", "ja": "ラットプル／懸垂"}, "faults": [{"issue": {"zh": "只有手痠、背沒感覺", "en": "Only the arms feel it", "ja": "腕しか効かない"}, "axis": "Z", "release": {"zh": "肱二頭肌＋前臂（過度抓握）", "en": "Biceps + forearms (overgripping)", "ja": "上腕二頭筋＋前腕（握りすぎ）"}, "upgrade": {"zh": "闊背肌啟動：肩胛下沉先行", "en": "Lat engagement: depress the scapula first", "ja": "広背筋：肩甲骨の下制から"}, "plain": {"zh": "第一動不是彎手肘，是把肩胛往屁股方向「沉」1 公分，再開始拉。四指勾槓、大拇指放上面，想像手肘把天花板拉下來。", "en": "The first move isn’t bending the elbows — sink the shoulder blades 1 cm toward your hips, then pull. Thumbless hook grip; imagine the elbows pulling the ceiling down.", "ja": "最初の動きは肘ではなく、肩甲骨を尻の方向へ1cm沈めること。親指を外して掛け、肘で天井を引き下ろすイメージ。"}, "comp": {"zh": "一抓握把就死握，二頭先力竭；背練完毫無感覺。", "en": "Death grip from rep one; the biceps fail first and the lats feel nothing.", "ja": "最初から握り込みすぎて二頭が先に限界、背中は無感覚。"}, "cue": {"zh": "「先沉肩、再帶肘，手只是掛勾」。", "en": "“Sink, then elbow — the hands are just hooks.”", "ja": "「沈めて、肘。手はただのフック」。"}, "test": {"zh": "輕重量閉眼拉 5 下：說得出背的哪裡在出力嗎？說不出來＝再降重找感覺。", "en": "5 light reps with eyes closed: can you point to where the back works? If not, go lighter and find it.", "ja": "軽負荷で目を閉じて5回：背中のどこが効くか言えなければ、さらに軽くして探す。"}}]}, {"id": "PLANK", "name": {"zh": "棒式", "en": "Plank", "ja": "プランク"}, "faults": [{"issue": {"zh": "塌腰（用腰撐、不是核心）", "en": "Sagging plank (the back holds, not the core)", "ja": "腰落ちプランク"}, "axis": "Y", "release": {"zh": "髖屈肌＋豎脊肌", "en": "Hip flexors + erectors", "ja": "股屈筋＋脊柱起立筋"}, "upgrade": {"zh": "腹橫肌＋臀肌張力", "en": "TVA + glute tension", "ja": "腹横筋＋殿筋の張力"}, "plain": {"zh": "先夾屁股、肚臍輕輕吸向脊椎，再想「腳跟往後蹬、頭往前頂」把身體拉成一條線。腰痠就休息——寧可 3 次短的，不要 1 次歪的。", "en": "Squeeze the glutes, draw the navel gently in, then “push the heels back, reach the head forward” to make one line. Low-back ache = rest; three short holds beat one crooked one.", "ja": "尻を締め、へそを軽く引き込み、「踵は後ろへ・頭は前へ」で一直線に伸ばす。腰が張ったら休む。短く3回＞歪んだ1回。"}, "comp": {"zh": "30 秒後肚子往地板掉、變成吊床；結束時腰痠而不是腹痠。", "en": "After 30s the belly hangs like a hammock; afterwards the low back aches instead of the abs.", "ja": "30秒でお腹が垂れてハンモック状に。終わると腹ではなく腰が痛い。"}, "cue": {"zh": "「屁股夾硬幣、肚臍拉拉鍊」。", "en": "“Coin between the glutes, zip up the navel.”", "ja": "「尻でコインを挟み、へそのチャックを上げる」。"}, "test": {"zh": "請人放一支水瓶在你下背：不滾動＝一直線合格。", "en": "Have someone rest a bottle on your low back: if it doesn’t roll, you’re a straight line.", "ja": "腰にボトルを置いてもらう：転がらなければ一直線で合格。"}}, {"issue": {"zh": "屁股翹高（帳篷式逃避）", "en": "Hips piked high (tent escape)", "ja": "尻が高いテント逃げ"}, "axis": "Y", "release": {"zh": "呼吸重設（無需按壓）", "en": "Breathing reset (no release needed)", "ja": "呼吸リセット（リリース不要）"}, "upgrade": {"zh": "腹斜肌＋前鋸肌推地", "en": "Obliques + serratus floor push", "ja": "腹斜筋＋前鋸筋で床を押す"}, "plain": {"zh": "屁股翹高會把工作丟回肩膀和腰。降 5 公分，讓耳朵—肩—髖—腳踝成一直線；撐不住就改跪姿棒式，品質優先。", "en": "A high pike hands the work back to the shoulders. Drop 5 cm until ear–shoulder–hip–ankle line up; if you can’t hold it, kneel — quality first.", "ja": "尻上げは肩と腰へ仕事を返すだけ。5cm下げて耳・肩・腰・足首を一直線に。無理なら膝つきで。質が最優先。"}, "comp": {"zh": "側面鏡子：身體變成三角形帳篷。", "en": "Side mirror: the body forms a tent.", "ja": "横の鏡で体がテント型になっている。"}, "cue": {"zh": "「把皮帶扣往地板降 5 公分」。", "en": "“Lower the belt buckle 5 cm.”", "ja": "「バックルを5cm下げる」。"}, "test": {"zh": "手機側拍 10 秒：肩、髖、踝三點連線是直的嗎？", "en": "10s side video: shoulder–hip–ankle — straight line?", "ja": "横撮影10秒：肩・腰・足首は一直線か。"}}]}], "legal": {"zh": {"title": "免責聲明與安全須知", "body": "BodyMechanic 提供的是一般保健與運動表現資訊，屬教育用途，並非醫療診斷、治療或專業醫療建議，也不能取代醫師、物理治療師或合格教練的評估。所有放鬆與訓練請在無痛範圍內進行，出現疼痛或不適請立即停止。若有下列情形請先諮詢專業人員：急性受傷、近期手術、懷孕、骨折或關節脫位病史、嚴重骨質疏鬆，或任何持續性／不明原因的疼痛。使用本工具即表示你了解並自行承擔相關風險。", "redflag_title": "紅旗警訊（出現請停止並就醫）", "redflag_items": ["麻木、刺麻或感覺異常", "放射性疼痛（沿手臂或腿往下竄）", "肌肉無力、使不上力", "夜間痛醒或休息仍持續加劇的疼痛", "外傷後的疼痛（跌倒、撞擊、扭傷後）", "局部紅、腫、發熱或發燒", "大小便失禁或鞍區麻木（緊急，立即就醫）", "轉動脖子時頭暈、視力改變或胸痛（立即就醫）"], "redflag_action": "出現任一項：停止自我按壓與訓練，儘速尋求醫師／物理治療師評估；緊急症狀請撥打當地急救電話。", "open": "免責 / 紅旗"}, "en": {"title": "Disclaimer & Safety Notice", "body": "BodyMechanic provides general wellness and performance information for educational purposes. It is NOT a medical diagnosis, treatment, or professional medical advice, and does not replace assessment by a physician, physiotherapist, or certified trainer. Perform all release and training movements within a pain-free range and stop immediately if you feel pain or discomfort. Consult a professional first if you have: an acute injury, recent surgery, pregnancy, a history of fracture or joint dislocation, severe osteoporosis, or any persistent or unexplained pain. By using this tool you understand and accept the associated risks.", "redflag_title": "Red flags (stop and seek care)", "redflag_items": ["Numbness, tingling, or altered sensation", "Radiating pain (shooting down an arm or leg)", "Muscle weakness or loss of strength", "Night pain, or pain that worsens at rest", "Pain after trauma (fall, impact, sprain)", "Local redness, swelling, heat, or fever", "Loss of bladder/bowel control or saddle numbness (emergency — seek care now)", "Dizziness, vision changes, or chest pain with neck movement (seek care now)"], "redflag_action": "If any apply: stop self-massage and training and seek a physician/physiotherapist promptly; for emergencies call your local emergency number.", "open": "Disclaimer / Red flags"}, "ja": {"title": "免責事項・安全上の注意", "body": "BodyMechanic は一般的な健康・運動パフォーマンス情報を教育目的で提供するものであり、医療上の診断・治療・専門的助言ではありません。医師・理学療法士・有資格トレーナーの評価に代わるものではありません。リリースやトレーニングは痛みのない範囲で行い、痛みや不調を感じたら直ちに中止してください。急性のけが、最近の手術、妊娠中、骨折・脱臼の既往、重度の骨粗鬆症、持続する／原因不明の痛みがある場合は、先に専門家にご相談ください。本ツールの利用により、関連するリスクを理解し自己責任で行うことに同意したものとみなします。", "redflag_title": "レッドフラッグ（中止して受診を）", "redflag_items": ["しびれ・ピリピリ感・感覚異常", "放散痛（腕や脚へ走る痛み）", "筋力低下・力が入らない", "夜間痛、安静でも悪化する痛み", "外傷後の痛み（転倒・打撲・捻挫後）", "局所の発赤・腫れ・熱感・発熱", "排尿排便障害・会陰部のしびれ（緊急、すぐ受診）", "首を動かすとめまい・視覚異常・胸痛（すぐ受診）"], "redflag_action": "いずれか該当する場合：セルフマッサージとトレーニングを中止し、速やかに医師／理学療法士の評価を受けてください。緊急時は救急番号へ。", "open": "免責 / レッドフラッグ"}}, "tips": {"RELEASE": {"zh": "深呼吸、緩慢加壓；感覺酸脹正常，但若劇痛或竄麻請立即停止。避開骨頭與會放射的點。", "en": "Breathe and press in slowly. A dull ache is fine; stop if it is sharp or shoots/tingles. Avoid bone and nerve lines.", "ja": "呼吸しながらゆっくり圧迫。鈍い張りはOK、鋭い痛みやしびれは即中止。骨や神経は避ける。"}, "RELEASE_UPGRADE": {"zh": "先放鬆過緊處，再慢速做激活動作；專注感受目標肌出力，避免用其他部位代償。", "en": "Release the tight tissue first, then activate slowly; feel the target muscle work and avoid compensating elsewhere.", "ja": "先に硬い所を緩め、その後ゆっくり活性化。対象筋を意識し、他部位で代償しない。"}, "DEPRESS": {"zh": "緩慢施壓引導關節歸位，不要彈壓或硬扳；配合吐氣放鬆。", "en": "Apply slow pressure to guide the joint home; no bouncing or forcing. Exhale to relax.", "ja": "ゆっくり圧をかけ関節を導く。反動や無理な力は避け、息を吐いて緩める。"}, "MOBILIZE": {"zh": "在無痛範圍內小幅度反覆鬆動，不要彈震；逐次增加活動範圍。", "en": "Mobilize in small pain-free reps, no bouncing; gradually increase range.", "ja": "痛みのない範囲で小さく反復、反動なし。徐々に可動域を広げる。"}}, "onboarding": {"zh": [{"t": "點一下就診斷", "b": "在左側選故障碼，或直接點 3D 模型上的部位，右側立刻給你維修補丁。"}, {"t": "白話 ↔ 解剖", "b": "用右上角的開關，切換「黑手白話」與「硬核解剖」兩種說法。"}, {"t": "複合症狀診斷", "b": "勾選多個不舒服，系統推導出真正的「加害者」與該先修的樞紐。"}], "en": [{"t": "Tap to diagnose", "b": "Pick a fault code on the left, or click a part on the 3D model — the repair patch appears on the right."}, {"t": "Plain ↔ Anatomy", "b": "Use the top-right switch to flip between garage-mechanic plain talk and clinical anatomy."}, {"t": "Compound Engine", "b": "Check several complaints and the engine derives the real culprit and the keystone to fix first."}], "ja": [{"t": "タップで診断", "b": "左の故障コードを選ぶか、3Dモデルの部位をクリック。右に修理パッチが出ます。"}, {"t": "やさしい ↔ 解剖", "b": "右上のスイッチで「整備士の言葉」と「解剖」を切り替え。"}, {"t": "複合症状診断", "b": "複数の不調をチェックすると、本当の加害者と最初に直す要点を導きます。"}]}};
+/* =====================================================================
+   V7 CONFIG —— Nicole 只需要改這一區（價格 / 付款連結 / 商品連結 / 鹽值）
+   ===================================================================== */
+const BM_CONFIG = {
+  version: '8.0.0',
+  beta: true,                          // PT/教練覆核簽核後改 false（移除 BETA 徽章）
+  price: 'US$__',                      // ← 占位價：開賣前改成實際價格（例 'US$9'）
+  payUrl: '',                          // ← 付款連結（Gumroad / Stripe Payment Link / 賣貨便…）。留空 = 顯示「寫信購買」
+  contact: 'nicole@nomadsustaintech.com',
+  unlockSalt: 'BM7-NST-2026-KAURI',    // 解鎖碼鹽值：必須與 unlock_code_generator.html 一致；改動後舊碼全部失效
+  gear: [                              // 維修工具間：填入 url 即上架（affiliate / 合作商品連結）
+    { id:'massage_gun',  url:'', name:{zh:'筋膜槍', en:'Massage gun', ja:'マッサージガン'}, note:{zh:'合作夥伴商品・洽談中', en:'Partner product — coming soon', ja:'パートナー商品・準備中'} },
+    { id:'massage_ball', url:'', name:{zh:'按摩球（網球可替代）', en:'Massage ball', ja:'マッサージボール'}, note:{zh:'多數 RELEASE 補丁適用', en:'Used in most RELEASE patches', ja:'多くのRELEASEで使用'} },
+    { id:'foam_roller',  url:'', name:{zh:'滾筒', en:'Foam roller', ja:'フォームローラー'}, note:{zh:'大肌群釋放', en:'Large muscle groups', ja:'大筋群のリリース'} },
+    { id:'peanut_ball',  url:'', name:{zh:'花生球', en:'Peanut ball', ja:'ピーナッツボール'}, note:{zh:'頸椎／脊椎兩側', en:'Neck & spine', ja:'首・背骨まわり'} },
+    { id:'mini_band',    url:'', name:{zh:'彈力帶 & Mini Band', en:'Band & mini band', ja:'バンド＆ミニバンド'}, note:{zh:'UPGRADE 激活動作', en:'Activation (UPGRADE) drills', ja:'UPGRADE系ドリル'} }
+  ]
+};
+/* V7 追加 UI 字串（不動 BM_DB） */
+const V7T = {
+  zh:{gear:'維修工具間', gear_hint:'維修補丁會用到的工具；部分為合作夥伴商品。', buy:'前往購買', soon:'洽談上架中',
+      aff:'揭露：部分連結為合作／聯盟連結；你的價格不變，收益用於支持開發。', price_label:'一次買斷',
+      paid_q:'已購買？輸入解鎖碼', activate:'啟用', bad_code:'解鎖碼不正確，請確認後再試。', ok_code:'PRO 已啟用 ✓',
+      buy_mail:'寫信購買', after_pay:'付款後解鎖碼會寄到你的 Email。', code_ph:'BM7-XXXXX-XXXX', style_mech:'⬢ 機甲人偶', style_strata:'▦ 地層標本', quick:'🔧 快速求助', quick_title:'今天哪裡卡住？', quick_pick:'點部位 → 選症狀，馬上開始舒緩', tutorial:'使用教學', steps_label:'照著做', breathe_in:'吸氣⋯慢慢壓', breathe_out:'吐氣⋯放鬆', comp_label:'⚠ 代償警訊', cue_label:'🎯 當下口令', test_label:'⏱ 10 秒自測', lift_safety:'動作中出現尖銳痛、麻或無力：立刻停止該動作；持續不適請就醫。'},
+  en:{gear:'Gear Shop', gear_hint:'Tools used by the repair patches; some are partner products.', buy:'Buy', soon:'Coming soon',
+      aff:'Disclosure: some links are partner/affiliate links. Your price is unchanged; proceeds support development.', price_label:'One-time purchase',
+      paid_q:'Already paid? Enter your unlock code', activate:'Activate', bad_code:'Invalid code — please check and retry.', ok_code:'PRO activated ✓',
+      buy_mail:'Email to buy', after_pay:'Your unlock code is emailed after payment.', code_ph:'BM7-XXXXX-XXXX', style_mech:'⬢ Mech', style_strata:'▦ Strata', quick:'🔧 Quick Relief', quick_title:'Where is it stuck today?', quick_pick:'Tap an area → pick your symptom → start now', tutorial:'Tutorial', steps_label:'Follow along', breathe_in:'Inhale… press slowly', breathe_out:'Exhale… release', comp_label:'⚠ Compensation alert', cue_label:'🎯 Live cue', test_label:'⏱ 10-sec self-test', lift_safety:'Sharp pain, numbness or weakness during a lift: stop immediately; see a clinician if it persists.'},
+  ja:{gear:'ギアショップ', gear_hint:'修理パッチで使うツール。一部はパートナー商品です。', buy:'購入する', soon:'準備中',
+      aff:'開示：一部はパートナー／アフィリエイトリンクです。価格は変わらず、収益は開発支援に使われます。', price_label:'買い切り',
+      paid_q:'購入済み？解除コードを入力', activate:'有効化', bad_code:'コードが正しくありません。', ok_code:'PRO 有効化 ✓',
+      buy_mail:'メールで購入', after_pay:'お支払い後、解除コードをメールでお送りします。', code_ph:'BM7-XXXXX-XXXX', style_mech:'⬢ メカ', style_strata:'▦ 地層標本', quick:'🔧 すぐ緩める', quick_title:'今日はどこが固い？', quick_pick:'部位をタップ → 症状を選択 → すぐ開始', tutorial:'使い方', steps_label:'この順でやる', breathe_in:'吸って…ゆっくり圧', breathe_out:'吐いて…ゆるめる', comp_label:'⚠ 代償アラート', cue_label:'🎯 その場キュー', test_label:'⏱ 10秒セルフテスト', lift_safety:'鋭い痛み・しびれ・脱力が出たら即中止。続く場合は受診を。'}
+};
+const V7 = () => V7T[lang] || V7T.zh;
+/* ---- V8: symptom-first quick entry + task mode ---- */
+let taskMode=false;
+const BM_AREAS=[
+ {label:{zh:'脖子・後腦',en:'Neck & head',ja:'首・後頭部'}, regions:['neck','head']},
+ {label:{zh:'肩・胸',en:'Shoulder & chest',ja:'肩・胸'}, regions:['shoulder_L','shoulder_R','chest']},
+ {label:{zh:'手肘・手腕',en:'Elbow & wrist',ja:'肘・手首'}, regions:['upperarm_L','upperarm_R','forearm_L','forearm_R','hand_L','hand_R']},
+ {label:{zh:'腰・腹',en:'Low back & core',ja:'腰・腹'}, regions:['abdomen']},
+ {label:{zh:'骨盆・臀',en:'Pelvis & glutes',ja:'骨盤・殿部'}, regions:['pelvis','hip_L','hip_R']},
+ {label:{zh:'大腿・膝',en:'Thigh & knee',ja:'腿・膝'}, regions:['thigh_L','thigh_R','knee_L','knee_R']},
+ {label:{zh:'小腿・足',en:'Calf & foot',ja:'下腿・足'}, regions:['calf_L','calf_R','foot_L','foot_R']}];
+function showQuickHelp(){ var v=V7(), root=document.getElementById('modalRoot');
+  function faultsOf(a){ return BM_DB.faults.filter(function(f){ return f.regions.some(function(r){ return a.regions.indexOf(r)>=0; }); }); }
+  function done(){ root.innerHTML=''; LS.setItem('bm_qh','1'); }
+  function base(inner, withBack){ root.innerHTML='<div class="modal"><div class="panel rounded-xl p-6" style="max-width:430px;width:92%;max-height:85vh;overflow:auto;text-align:center">'
+    +'<div class="mono text-xl accent glow mb-1">'+v.quick_title+'</div>'
+    +'<p class="text-[12px] text-gray-400 mb-4">'+v.quick_pick+'</p>'+inner
+    +'<div class="flex gap-2 mt-4">'+(withBack?'<button id="qhBack" class="btn ghost flex-1">←</button>':'')
+    +'<button id="qhTour" class="btn ghost flex-1">'+v.tutorial+'</button>'
+    +'<button id="qhClose" class="btn flex-1">✕</button></div></div></div>';
+    root.querySelector('#qhClose').onclick=done;
+    root.querySelector('#qhTour').onclick=function(){ done(); showTour(); };
+    var bk=root.querySelector('#qhBack'); if(bk) bk.onclick=pick; }
+  function pick(){ base('<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+      +BM_AREAS.map(function(a,i){ return '<button class="btn ghost" data-a="'+i+'" style="padding:13px 8px;font-size:14px;font-weight:700">'+tr(a.label)+'</button>'; }).join('')+'</div>', false);
+    root.querySelectorAll('[data-a]').forEach(function(n){ n.onclick=function(){ show(BM_AREAS[+n.dataset.a]); }; }); }
+  function show(a){ var fs=faultsOf(a);
+    base(fs.map(function(f){ return '<button class="btn ghost" data-f="'+f.id+'" style="display:block;width:100%;text-align:left;margin-bottom:8px;padding:10px 12px"><span class="mono accent text-xs">'+f.id+'</span> · <span style="font-size:14px;font-weight:700">'+tr(f.name)+'</span></button>'; }).join('')
+      ||'<div class="text-gray-500 text-sm">—</div>', true);
+    root.querySelectorAll('[data-f]').forEach(function(n){ n.onclick=function(){ done(); switchTab('fault'); selectFault(n.dataset.f); }; }); }
+  pick(); }
+function maybeFirstRun(){ if(LS.getItem('bm_qh')!=='1' && LS.getItem('bm_tour')!=='1') showQuickHelp(); }
+/* compact sync SHA-256 (ASCII input) — same fn lives in unlock_code_generator.html */
+function sha256(ascii){
+  function rr(v,a){return (v>>>a)|(v<<(32-a));}
+  var mp=Math.pow, mw=mp(2,32), result='';
+  var words=[], bitLen=ascii.length*8;
+  var hash=sha256.h=sha256.h||[], k=sha256.k=sha256.k||[], pc=k.length;
+  var comp={};
+  for(var cand=2; pc<64; cand++){
+    if(!comp[cand]){
+      for(var i=0;i<313;i+=cand) comp[i]=cand;
+      hash[pc]=(mp(cand,.5)*mw)|0; k[pc++]=(mp(cand,1/3)*mw)|0;
+    }
+  }
+  ascii+='\x80';
+  while(ascii.length%64-56) ascii+='\x00';
+  for(i=0;i<ascii.length;i++){ var j=ascii.charCodeAt(i); if(j>>8) return; words[i>>2]|=j<<((3-i)%4)*8; }
+  words[words.length]=(bitLen/mw)|0; words[words.length]=bitLen;
+  for(j=0;j<words.length;){
+    var w=words.slice(j,j+=16), oldHash=hash;
+    hash=hash.slice(0,8);
+    for(i=0;i<64;i++){
+      var w15=w[i-15], w2=w[i-2];
+      var a=hash[0], e=hash[4];
+      var t1=hash[7]+(rr(e,6)^rr(e,11)^rr(e,25))+((e&hash[5])^((~e)&hash[6]))+k[i]
+        +(w[i]=(i<16)?w[i]:(w[i-16]+(rr(w15,7)^rr(w15,18)^(w15>>>3))+w[i-7]+(rr(w2,17)^rr(w2,19)^(w2>>>10)))|0);
+      var t2=(rr(a,2)^rr(a,13)^rr(a,22))+((a&hash[1])^(a&hash[2])^(hash[1]&hash[2]));
+      hash=[(t1+t2)|0].concat(hash); hash[4]=(hash[4]+t1)|0;
+    }
+    for(i=0;i<8;i++) hash[i]=(hash[i]+oldHash[i])|0;
+  }
+  for(i=0;i<8;i++){ for(j=3;j+1;j--){ var b=(hash[i]>>(j*8))&255; result+=((b<16)?0:'')+b.toString(16); } }
+  return result;
+}
+const BM_ALPHA='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function bmCheck(body){ var h=sha256(body+'|'+BM_CONFIG.unlockSalt); var n=parseInt(h.slice(0,8),16); var s='';
+  for(var i=0;i<4;i++){ s+=BM_ALPHA[n%BM_ALPHA.length]; n=Math.floor(n/BM_ALPHA.length); } return s; }
+function bmVerify(input){ var c=(input||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(c.length!==12||c.slice(0,3)!=='BM7') return false; return bmCheck(c.slice(3,8))===c.slice(8); }
+function activatePro(code){ isPro=true; LS.setItem('bm_pro','1'); LS.setItem('bm_code',(code||'').trim()); }
+
+const LS = window.localStorage;
+let lang = LS.getItem('bm_lang') || 'zh';
+let anatomyOn = false, mode = 'fault', filterCat = 'all', filterText = '', currentFault = null;
+let selectedSymptoms = new Set(), lastDiagnosis = null;
+let isPro = LS.getItem('bm_pro') === '1';
+
+const T = () => BM_DB.ui[lang];
+const Lg = () => BM_DB.legal[lang];
+const tr = (o) => o ? (o[lang] || o.zh) : '';
+const actLabel = (a) => tr(BM_DB.actions[a]) || a;
+
+/* muscle id -> body block region(s) for dual-colour highlight */
+const MUSCLE_REGION = {
+  brachioradialis:['forearm_R'], wrist_extensors:['forearm_L','forearm_R'], pec_minor:['chest'],
+  suboccipitals:['neck'], upper_trap:['shoulder_L','shoulder_R','neck'], serratus_anterior:['chest'],
+  infraspinatus:['shoulder_L','shoulder_R'], lats:['chest','upperarm_L','upperarm_R'], psoas:['abdomen'],
+  hip_flexors:['pelvis','thigh_L','thigh_R'], erector_spinae:['abdomen','pelvis'], glute_max:['pelvis','hip_L','hip_R'],
+  ql:['abdomen'], glute_med:['hip_L','hip_R'], piriformis:['hip_L','hip_R'], tfl:['hip_L','hip_R','thigh_L','thigh_R'],
+  gastroc_soleus:['calf_L','calf_R'], plantar_fascia:['foot_L','foot_R'], hip_ext_rotators:['hip_L','hip_R'], hamstrings:['thigh_L','thigh_R']
+};
+const culpritById = id => BM_DB.culprits.find(c=>c.id===id);
+const faultById = id => BM_DB.faults.find(f=>f.id===id);
+
+/* ---------------- THREE.JS ---------------- */
+const THEMES={off:{accent:0xff7a18,css:'#ff7a18',css2:'#ffb547',bg:0x0a0a0c,grid:0x342a1f,wire:false},
+              on:{accent:0x38f5ff,css:'#38f5ff',css2:'#9af7ff',bg:0x05080f,grid:0x113a52,wire:true}};
+const vp=document.getElementById('viewport');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(THEMES.off.bg);
+const camera=new THREE.PerspectiveCamera(45,vp.clientWidth/vp.clientHeight,0.1,100); camera.position.set(0,1.2,11);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(vp.clientWidth,vp.clientHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); vp.appendChild(renderer.domElement);
+scene.add(new THREE.AmbientLight(0xffffff,.55));
+const key=new THREE.DirectionalLight(0xffffff,.9); key.position.set(5,8,6); scene.add(key);
+const rim=new THREE.PointLight(0xff7a18,.6,40); rim.position.set(-6,2,4); scene.add(rim);
+let grid=new THREE.GridHelper(20,20,THEMES.off.grid,THEMES.off.grid); grid.position.y=-2.4; scene.add(grid);
+const body=new THREE.Group(); scene.add(body);
+const parts={}; const baseColor=0x6b7280;
+function addPart(region,geo,x,y,z,rx=0){ const mat=new THREE.MeshStandardMaterial({color:baseColor,metalness:.35,roughness:.6,transparent:true,opacity:.92});
+  const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.rotation.x=rx; m.userData.region=region; m.userData.base=baseColor; m.userData.stdMat=mat; body.add(m); (parts[region]=parts[region]||[]).push(m);}
+const cyl=(a,b,h)=>new THREE.CylinderGeometry(a,b,h,24), sph=r=>new THREE.SphereGeometry(r,28,24), box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+addPart('head',sph(.52),0,4.6,0); addPart('neck',cyl(.22,.26,.5),0,4.05,0); addPart('chest',box(1.7,1.2,.85),0,3.15,0);
+addPart('abdomen',box(1.3,1,.7),0,2.05,0); addPart('pelvis',box(1.5,.7,.8),0,1.35,0);
+addPart('shoulder_L',sph(.36),-1.05,3.6,0); addPart('shoulder_R',sph(.36),1.05,3.6,0);
+addPart('upperarm_L',cyl(.2,.22,1.3),-1.35,2.85,0); addPart('upperarm_R',cyl(.2,.22,1.3),1.35,2.85,0);
+addPart('forearm_L',cyl(.16,.2,1.2),-1.55,1.65,0); addPart('forearm_R',cyl(.16,.2,1.2),1.55,1.65,0);
+addPart('hand_L',sph(.22),-1.65,.95,0); addPart('hand_R',sph(.22),1.65,.95,0);
+addPart('hip_L',sph(.34),-.5,.95,0); addPart('hip_R',sph(.34),.5,.95,0);
+addPart('thigh_L',cyl(.26,.3,1.5),-.5,-.05,0); addPart('thigh_R',cyl(.26,.3,1.5),.5,-.05,0);
+addPart('knee_L',sph(.26),-.5,-1,0); addPart('knee_R',sph(.26),.5,-1,0);
+addPart('calf_L',cyl(.2,.26,1.4),-.5,-1.85,0); addPart('calf_R',cyl(.2,.26,1.4),.5,-1.85,0);
+addPart('foot_L',box(.4,.25,.85),-.5,-2.65,.2); addPart('foot_R',box(.4,.25,.85),.5,-2.65,.2);
+
+/* ---- V7.1 STRATA MODE — Mariechen Danz "The Dig of No Body (soil sample)" inspired:
+       body as stacked geological sample; loose, slightly misaligned material layers
+       (coal / copper / cement / sand / resin / soil / iron / crystal). ---- */
+const STRATA_THEMES={off:{accent:0xd29a4a,css:'#d29a4a',css2:'#e8c9a0',bg:0x0d0b09,grid:0x2a2118,wire:false},
+                     on:{accent:0x38f5ff,css:'#38f5ff',css2:'#9af7ff',bg:0x090c10,grid:0x113a52,wire:false}};
+let strataOn=(LS.getItem('bm_style')||'strata')==='strata';
+function bmTheme(){ const S=strataOn?STRATA_THEMES:THEMES; return anatomyOn?S.on:S.off; }
+const strataMats=[];
+const STRATA_VS=[
+'varying vec3 vW; varying vec3 vN; varying vec3 vV;',
+'uniform float uBandFreq; uniform float uJitter; uniform float uRot;',
+'float bmHash(float n){ return fract(sin(n)*43758.5453123); }',
+'void main(){',
+'  vec4 w = modelMatrix * vec4(position,1.0);',
+'  float band = floor(w.y * uBandFreq);',
+'  vec2 off = (vec2(bmHash(band*7.13), bmHash(band*3.71)) - 0.5) * uJitter;',
+'  float cs = cos(uRot), sn = sin(uRot);',
+'  w.x += off.x*cs - off.y*sn; w.z += off.x*sn + off.y*cs;',
+'  vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);',
+'  vec4 mv = viewMatrix * w; vV = -mv.xyz;',
+'  gl_Position = projectionMatrix * mv;',
+'}'].join('\n');
+const STRATA_FS=[
+'varying vec3 vW; varying vec3 vN; varying vec3 vV;',
+'uniform float uBandFreq; uniform float uTime; uniform float uAnatomy; uniform float uMode; uniform float uDim;',
+'float bmHash(float n){ return fract(sin(n)*43758.5453123); }',
+'vec3 pal(float k){',
+'  if(k<1.0) return vec3(0.10,0.09,0.08);',   /* coal */
+'  if(k<2.0) return vec3(0.72,0.42,0.20);',   /* copper */
+'  if(k<3.0) return vec3(0.56,0.54,0.51);',   /* cement */
+'  if(k<4.0) return vec3(0.78,0.66,0.45);',   /* sand */
+'  if(k<5.0) return vec3(0.83,0.56,0.24);',   /* amber resin */
+'  if(k<6.0) return vec3(0.30,0.22,0.15);',   /* soil */
+'  if(k<7.0) return vec3(0.50,0.28,0.17);',   /* iron oxide */
+'  return vec3(0.87,0.85,0.79);',             /* crystal / gypsum */
+'}',
+'void main(){',
+'  float bf = vW.y * uBandFreq;',
+'  float band = floor(bf);',
+'  float f = fract(bf);',
+'  vec3 c = pal(mod(band*2.6180339887 + bmHash(band*13.7)*0.9, 8.0));',
+'  vec3 cA = mix(vec3(0.62,0.78,0.82), vec3(0.22,0.42,0.58), bmHash(band*5.3));',
+'  c = mix(c, cA, uAnatomy*0.85);',
+'  c *= 0.96 + 0.04*sin(vW.y*42.0 + bmHash(band)*6.28);',
+'  float seam = smoothstep(0.0,0.07,f)*smoothstep(1.0,0.93,f);',
+'  c *= mix(0.22,1.0,seam);',
+'  vec3 N=normalize(vN); vec3 V=normalize(vV);',
+'  vec3 L=normalize(vec3(0.5,0.8,0.6));',
+'  c *= 0.66+0.34*max(dot(N,L),0.0);',
+'  float met = step(0.55, bmHash(band*2.9));',
+'  c += met*pow(max(dot(reflect(-L,N),V),0.0),24.0)*0.35;',
+'  float fr = pow(1.0-max(dot(N,V),0.0),3.0);',
+'  vec3 frC = mix(vec3(1.00,0.72,0.42), vec3(0.40,0.90,1.00), uAnatomy);',
+'  c += fr*frC*0.30;',
+'  float sw = exp(-pow((vW.y-(mod(uTime*0.55,9.0)-4.2))*3.0,2.0));',
+'  c += sw*frC*0.15;',
+'  if(uMode>1.5){ c=mix(c,vec3(1.00,0.30,0.37),0.72); c+=fr*vec3(1.0,0.3,0.4)*0.5; }',
+'  else if(uMode>0.5){ vec3 heat=mix(vec3(1.0,0.45,0.10),vec3(1.0,0.85,0.30),0.5+0.5*sin(uTime*3.0)); c=mix(c,heat,0.70); }',
+'  c = mix(c*0.26, c, uDim);',
+'  gl_FragColor = vec4(c, 0.97);',
+'}'].join('\n');
+function makeStrataMat(bandFreq,jitter){
+  const uni={uBandFreq:{value:bandFreq},uJitter:{value:jitter},uRot:{value:0},uTime:{value:0},
+             uAnatomy:{value:0},uMode:{value:0},uDim:{value:1}};
+  const m=new THREE.ShaderMaterial({uniforms:uni,vertexShader:STRATA_VS,fragmentShader:STRATA_FS,transparent:true});
+  strataMats.push(m); return m; }
+function strataMatFor(mesh,bandFreq,jitter){
+  if(!mesh.userData.strataMat){ const m=makeStrataMat(bandFreq,jitter); mesh.userData.strataMat=m; mesh.userData.strataU=m.uniforms; }
+  return mesh.userData.strataMat; }
+/* drill-core sample column beside the figure */
+const coreSample=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,6.9,28), makeStrataMat(5.0,0));
+coreSample.position.set(2.5,1.05,0); coreSample.visible=false; scene.add(coreSample);
+const coreU=coreSample.material.uniforms;
+function glbStrata(on){ glbMeshes.forEach(m=>{ if(on){ if(!m.userData.origMat) m.userData.origMat=m.material; m.material=strataMatFor(m,2.6,.10); }
+  else if(m.userData.origMat){ m.material=m.userData.origMat; } }); }
+function setStyle(on){ strataOn=on; LS.setItem('bm_style',on?'strata':'mech');
+  if(glbLoaded){ glbStrata(on); }
+  else { body.visible=!on; slabGroup.visible=on; }
+  coreSample.visible=on&&!glbLoaded;
+  var sc2=document.getElementById('styleChip'); if(sc2){ sc2.textContent=on?V7().style_strata:V7().style_mech; sc2.classList.toggle('active',on); }
+  applyTheme(); }
+
+/* ---- V7.2 REAL SLAB BODY — the figure is rebuilt as ~70 independent material
+   slices. Facing front it assembles into a whole body; rotating it away makes
+   the slices drift apart into an exploded diagram (view-driven). ---- */
+const SLAB_H=0.385, SLAB_SHRINK=0.94;
+const SLAB_MATS=[
+  {c:0x1a1714,r:.95,m:.05},        /* coal    */
+  {c:0xb86a33,r:.35,m:.85},        /* copper  */
+  {c:0x8f8a82,r:.90,m:.00},        /* cement  */
+  {c:0xc7a873,r:.85,m:.00},        /* sand    */
+  {c:0xd48f3e,r:.40,m:.10,o:.85},  /* resin   */
+  {c:0x4d3826,r:1.0,m:.00},        /* soil    */
+  {c:0x7f4729,r:.55,m:.70},        /* iron    */
+  {c:0xded9cc,r:.25,m:.05,o:.92}]; /* crystal */
+const SLAB_COOL=[0x22303a,0x3a6e86,0x5d707c,0x8fb4c0,0x49c2e0,0x1d3a4a,0x2f6478,0xcfe8f2];
+const SLAB_ORDER=[0,3,1,7,5,2,4,6]; /* coal,sand,copper,crystal,soil,cement,resin,iron — strict rotation */
+function bmH(n){ var x=Math.sin(n)*43758.5453123; return x-Math.floor(x); }
+const slabGroup=new THREE.Group(); scene.add(slabGroup); slabGroup.visible=false;
+(function buildSlabs(){
+  body.children.forEach(function(part){ if(!part.userData.region) return;
+    var g=part.geometry, pos=part.position, type, pr={}, y0, y1;
+    if(g.type==='SphereGeometry'){ type='s'; pr.R=g.parameters.radius; y0=pos.y-pr.R; y1=pos.y+pr.R; }
+    else if(g.type==='CylinderGeometry'){ type='c'; pr.rt=g.parameters.radiusTop; pr.rb=g.parameters.radiusBottom; y0=pos.y-g.parameters.height/2; y1=pos.y+g.parameters.height/2; }
+    else { type='b'; pr.w=g.parameters.width; pr.d=g.parameters.depth; y0=pos.y-g.parameters.height/2; y1=pos.y+g.parameters.height/2; }
+    var b0=Math.floor(y0/SLAB_H), b1=Math.ceil(y1/SLAB_H);
+    for(var b=b0;b<b1;b++){
+      var s0=Math.max(y0,b*SLAB_H), s1=Math.min(y1,(b+1)*SLAB_H); if(s1-s0<0.05) continue;
+      var yc=(s0+s1)/2, hh=(s1-s0)*SLAB_SHRINK, geo;
+      if(type==='s'){ var dy=yc-pos.y, rr=Math.sqrt(Math.max(pr.R*pr.R-dy*dy,0.0009)); geo=new THREE.CylinderGeometry(rr,rr,hh,20); }
+      else if(type==='c'){ var f=(yc-y0)/Math.max(y1-y0,1e-6), r2=pr.rt+(pr.rb-pr.rt)*f; geo=new THREE.CylinderGeometry(r2,r2,hh,20); }
+      else geo=new THREE.BoxGeometry(pr.w,hh,pr.d);
+      var gb=Math.round(yc/SLAB_H+1000);
+      var mi=SLAB_ORDER[((gb%8)+8)%8];
+      var M=SLAB_MATS[mi];
+      var mat=new THREE.MeshStandardMaterial({color:M.c,roughness:M.r,metalness:M.m,transparent:true,opacity:(M.o||1)});
+      var mesh=new THREE.Mesh(geo,mat);
+      mesh.position.set(pos.x,yc,pos.z);
+      mesh.userData.region=part.userData.region;
+      mesh.userData.baseP=mesh.position.clone();
+      mesh.userData.warm=M.c; mesh.userData.cool=SLAB_COOL[mi]; mesh.userData.op=(M.o||1);
+      var h1=bmH(gb*7.13+pos.x*3.1), h2=bmH(gb*3.71+pos.z*2.7), h3=bmH(gb*9.17+pos.x*1.3);
+      mesh.userData.dir=new THREE.Vector3(h1-.5,(h2-.5)*.8,h3-.5).normalize().multiplyScalar(.38+h2*.55);
+      mesh.userData.fan=(yc-1.1)*.16;
+      mesh.userData.rotV=new THREE.Vector3((h3-.5)*.5,(h1-.5)*1.2,(h2-.5)*.35);
+      slabGroup.add(mesh);
+    }
+  });
+})();
+let explodeE=0;
+
+
+/* ---- MUSCLE STRANDS + TRIGGER POINTS (refined procedural overlay) ---- */
+const MUSCLE_DEF={
+  brachioradialis:{p:[1.6,1.95,.16],len:.75,rot:[.15,0,.22],tp:[1.63,1.92,.22]},
+  wrist_extensors:{p:[1.6,1.78,.18],len:.85,rot:[.1,0,.18],tp:[1.6,1.85,.24]},
+  pec_minor:{p:[.5,3.45,.42],len:.5,rot:[0,0,.5],tp:[.5,3.4,.5]},
+  suboccipitals:{p:[0,4.28,-.22],len:.22,rot:[1.2,0,0],tp:[0,4.28,-.3]},
+  upper_trap:{p:[.55,3.9,.02],len:.6,rot:[0,0,.9],tp:[.6,3.85,.08]},
+  serratus_anterior:{p:[.82,2.85,.32],len:.55,rot:[.2,0,.3],tp:[.85,2.78,.42]},
+  infraspinatus:{p:[.55,3.4,-.38],len:.4,rot:[0,0,.4],tp:[.55,3.4,-.45]},
+  lats:{p:[.92,2.7,-.18],len:1.0,rot:[.1,0,.15],tp:[.95,2.6,-.3]},
+  psoas:{p:[.28,2.0,.18],len:.8,rot:[.05,0,.05],tp:[.32,1.9,.4]},
+  hip_flexors:{p:[.5,.6,.32],len:1.0,rot:[.15,0,.05],tp:[.5,.78,.42]},
+  erector_spinae:{p:[.2,2.4,-.34],len:1.4,rot:[0,0,0],tp:[.2,2.05,-.42]},
+  glute_max:{p:[.5,1.2,-.4],len:.6,rot:[.2,0,0],tp:[.5,1.12,-.5]},
+  ql:{p:[.42,1.92,-.32],len:.5,rot:[0,0,.1],tp:[.45,1.88,-.42]},
+  glute_med:{p:[.62,1.08,0],len:.45,rot:[0,0,.3],tp:[.64,1.02,.18]},
+  piriformis:{p:[.5,1.0,-.42],len:.4,rot:[0,0,1.2],tp:[.5,1.0,-.5]},
+  tfl:{p:[.6,.72,.3],len:.6,rot:[.1,0,.1],tp:[.62,.72,.42]},
+  gastroc_soleus:{p:[.5,-1.8,-.24],len:1.1,rot:[.05,0,0],tp:[.5,-1.7,-.34]},
+  plantar_fascia:{p:[.5,-2.78,.18],len:.55,rot:[1.4,0,0],tp:[.5,-2.8,.32]},
+  hip_ext_rotators:{p:[.52,1.0,-.4],len:.42,rot:[0,0,1.0],tp:[.52,1.0,-.48]},
+  hamstrings:{p:[.5,-.1,-.3],len:1.4,rot:[.05,0,0],tp:[.5,-.3,-.4]}
+};
+const VICTIM_POINT={ radial_styloid:[1.63,1.08,.2],shoulder_front:[.6,3.55,.45],upper_cervical:[0,4.18,-.05],
+  neck_side:[.45,3.95,.12],scapula_medial:[.4,3.35,-.42],lateral_epicondyle:[1.58,2.08,.2],supraspinatus:[.65,3.7,-.08],
+  lumbar_spine:[.12,2.3,-.4],low_back_sag:[.18,2.05,-.4],ql_region:[.45,1.95,-.42],sciatic_outlet:[.5,1.0,-.52],
+  hip_capsule:[.5,.88,.3],knee_medial:[.38,-1.0,.22],knee_lateral:[.66,-1.0,.22],ankle_front:[.5,-2.32,.32],
+  plantar_fascia:[.5,-2.82,.3],gait_line:[.5,-2.0,.12] };
+const muscleLayer=new THREE.Group(); scene.add(muscleLayer); const muscleObj={}; const tpPulse=[];
+function mkStrand(p,len,rot){ const m=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,len,10),
+  new THREE.MeshStandardMaterial({color:0x9aa0aa,emissive:0x000000,transparent:true,opacity:0,metalness:.3,roughness:.6}));
+  m.position.set(p[0],p[1],p[2]); m.rotation.set(rot[0],rot[1],rot[2]); m.visible=false; return m; }
+function mkTP(p,color){ const m=new THREE.Mesh(new THREE.SphereGeometry(.1,14,14),
+  new THREE.MeshBasicMaterial({color:color,transparent:true,opacity:.95})); m.position.set(p[0],p[1],p[2]); m.visible=false; return m; }
+Object.entries(MUSCLE_DEF).forEach(([id,d])=>{ const s=mkStrand(d.p,d.len,d.rot||[0,0,0]); const tp=mkTP(d.tp,0xffb547);
+  muscleLayer.add(s); muscleLayer.add(tp); muscleObj[id]={strand:s,tp:tp}; });
+const victimMarkers=[mkTP([0,0,0],0xff4d5e),mkTP([0,0,0],0xff4d5e)]; victimMarkers.forEach(v=>muscleLayer.add(v));
+
+/* ---- GLB AUTOLOAD (real anatomy mesh, no Blender needed) ----
+   Drop a CC-BY/CC0 pre-split anatomy model at assets/3d/muscles.glb.
+   Meshes are matched by name to culprit.mesh; if no file (or file:// blocks it),
+   we silently fall back to the procedural mech body. */
+const glbHolder=new THREE.Group(); scene.add(glbHolder);
+let glbLoaded=false, glbMeshes=[], lastHL={v:[],c:[],cm:[],vm:[]};
+if(typeof THREE.GLTFLoader!=='undefined'){
+  const loader=new THREE.GLTFLoader();
+  try{ if(THREE.DRACOLoader){ const d=new THREE.DRACOLoader(); d.setDecoderPath('https://www.gstatic.com/draco/v1/decoders/'); loader.setDRACOLoader(d);} }catch(e){}
+  loader.load('assets/3d/muscles.glb', g=>{
+    const root=g.scene;
+    root.traverse(o=>{ if(o.isMesh){ o.material=o.material.clone(); o.material.transparent=true;
+      o.userData.base=(o.material.color?o.material.color.getHex():0x9aa0aa); glbMeshes.push(o);} });
+    const bb=new THREE.Box3().setFromObject(root), c=bb.getCenter(new THREE.Vector3()), s=bb.getSize(new THREE.Vector3());
+    const scl=6/Math.max(s.x,s.y,s.z); root.position.sub(c); root.scale.setScalar(scl); root.position.multiplyScalar(scl);
+    glbHolder.add(root); body.visible=false; slabGroup.visible=false; glbLoaded=true; if(strataOn){ glbStrata(true); coreSample.visible=false; }
+    document.getElementById('scanLbl').textContent='[ ANATOMY MESH LOADED · '+glbMeshes.length+' parts ]';
+    applyTheme(); paint();
+  }, undefined, ()=>{ /* fallback: procedural mech stays */ });
+}
+
+function paint(){ const t=bmTheme(); glbLoaded?paintGLB(t):paintProc(t); }
+var activeTPObj=null, activeLabel="";
+function paintProc(t){ const any=lastHL.v.length||lastHL.c.length; const mus=lastHL.cm.length||lastHL.vm.length;
+  if(strataOn){ slabGroup.children.forEach(function(s){ var r=s.userData.region, isV=lastHL.v.includes(r), isC=lastHL.c.includes(r);
+    var mm=s.material; mm.color.setHex(anatomyOn?s.userData.cool:s.userData.warm);
+    mm.emissive.setHex(isC?(anatomyOn?0x38f5ff:0xff7a18):(isV?0xff4d5e:0x000000));
+    mm.emissiveIntensity=isC?.7:(isV?.75:0);
+    mm.opacity=(any&&!(isC||isV))?0.16:s.userData.op; }); }
+  else body.children.forEach(m=>{ if(!m.material||!m.userData.region) return; const r=m.userData.region, isV=lastHL.v.includes(r), isC=lastHL.c.includes(r);
+    let col=m.userData.base,emi=0,em=0,op=any?.2:1;
+    if(isC){col=t.accent;emi=t.accent;em=mus?.4:.85;op=1;} if(isV){col=0xff4d5e;emi=0xff4d5e;em=mus?.45:.95;op=1;}
+    m.material.color=new THREE.Color(col); m.material.emissive=new THREE.Color(emi); m.material.emissiveIntensity=em; m.material.opacity=op; m.material.wireframe=t.wire; });
+  tpPulse.length=0; activeTPObj=null; activeLabel="";
+  Object.values(muscleObj).forEach(o=>{ o.strand.visible=false; o.tp.visible=false; });
+  lastHL.cm.forEach((id,ci)=>{ const o=muscleObj[id]; if(!o) return; o.strand.visible=true;
+    o.strand.material.color=new THREE.Color(t.accent); o.strand.material.emissive=new THREE.Color(t.accent);
+    o.strand.material.emissiveIntensity=.8; o.strand.material.opacity=.95; o.strand.material.wireframe=t.wire;
+    o.tp.visible=true; o.tp.material.color=new THREE.Color(t.accent); tpPulse.push(o.tp);
+    if(ci===0){ activeTPObj=o.tp; var cc=culpById(id); activeLabel=((anatomyOn&&cc)?tr(cc.name_pro):(cc?tr(cc.name_plain):""))+" · "+T().press_here; } });
+  victimMarkers.forEach(v=>v.visible=false);
+  lastHL.vm.forEach((id,i)=>{ const p=VICTIM_POINT[id], v=victimMarkers[i]; if(p&&v){ v.position.set(p[0],p[1],p[2]); v.visible=true; tpPulse.push(v); } });
+}
+function meshNameOf(mid){ const c=culpById(mid); return (c&&c.mesh?c.mesh:mid).toLowerCase(); }
+function paintGLB(t){ const cN=lastHL.cm.map(meshNameOf), vN=lastHL.vm.map(meshNameOf), any=cN.length||vN.length;
+  if(strataOn){ glbMeshes.forEach(m=>{ const nm=(m.name||'').toLowerCase(), isC=cN.some(n=>n&&nm.includes(n)), isV=vN.some(n=>n&&nm.includes(n));
+    const su=m.userData.strataU; if(!su) return; su.uMode.value=isC?1:(isV?2:0); su.uDim.value=(any&&!(isC||isV))?0:1; su.uAnatomy.value=anatomyOn?1:0; }); return; }
+  glbMeshes.forEach(m=>{ const nm=(m.name||'').toLowerCase(), isC=cN.some(n=>n&&nm.includes(n)), isV=vN.some(n=>n&&nm.includes(n));
+    let col=m.userData.base,emi=0,em=0,op=any?.12:1;
+    if(isC){col=t.accent;emi=t.accent;em=.9;op=1;} if(isV){col=0xff4d5e;emi=0xff4d5e;em=.95;op=1;}
+    m.material.color=new THREE.Color(col); m.material.emissive=new THREE.Color(emi); m.material.emissiveIntensity=em; m.material.opacity=op; m.material.wireframe=t.wire; });
+}
+function highlight(victim,culprit,cMuscles,vMuscles){ lastHL={v:victim||[],c:culprit||[],cm:cMuscles||[],vm:vMuscles||[]}; paint(); }
+function applyTheme(){ const t=bmTheme();
+  document.documentElement.style.setProperty('--accent',t.css); document.documentElement.style.setProperty('--accent2',t.css2);
+  scene.background=new THREE.Color(t.bg); scene.remove(grid); grid=new THREE.GridHelper(20,20,t.grid,t.grid); grid.position.y=-2.4; scene.add(grid);
+  rim.color=new THREE.Color(t.accent);
+  document.getElementById('modeLabel').textContent=anatomyOn?T().mode_on:T().mode_off; paint(); }
+let drag=false,px=0,ry=.2; renderer.domElement.addEventListener('pointerdown',e=>{drag=true;px=e.clientX;});
+window.addEventListener('pointerup',()=>drag=false); window.addEventListener('pointermove',e=>{if(drag){ry+=(e.clientX-px)*.01;px=e.clientX;}});
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
+renderer.domElement.addEventListener('click',e=>{const r=renderer.domElement.getBoundingClientRect();
+  mouse.x=((e.clientX-r.left)/r.width)*2-1; mouse.y=-((e.clientY-r.top)/r.height)*2+1; ray.setFromCamera(mouse,camera);
+  const hits=ray.intersectObjects(glbLoaded?glbMeshes:(strataOn?slabGroup.children:body.children),true);
+  if(hits.length){ let f=null;
+    if(glbLoaded){ const nm=(hits[0].object.name||'').toLowerCase(); const c=BM_DB.culprits.find(c=>c.mesh&&nm.includes(c.mesh.toLowerCase())); if(c&&c.fault_ref&&c.fault_ref[0]) f=faultById(c.fault_ref[0]); }
+    else { const reg=hits[0].object.userData.region; f=BM_DB.faults.find(x=>x.regions.includes(reg)); }
+    if(f){ switchTab('fault'); selectFault(f.id); } }});
+(function animate(){ requestAnimationFrame(animate); if(!drag&&!taskMode) ry+=.0015;
+  if(taskMode&&!drag){ var _ha=Math.atan2(Math.sin(ry),Math.cos(ry)); ry-=_ha*0.08; }
+  body.rotation.y=ry; glbHolder.rotation.y=ry;
+  const sc=1+Math.sin(performance.now()*.005)*.28; for(let i=0;i<tpPulse.length;i++) tpPulse[i].scale.setScalar(sc);
+  var _tS=performance.now()*.001; for(var _si=0;_si<strataMats.length;_si++){ strataMats[_si].uniforms.uTime.value=_tS; strataMats[_si].uniforms.uRot.value=ry; }
+  if(coreSample.visible){ coreSample.rotation.y+=0.004; coreU.uAnatomy.value=anatomyOn?1:0; }
+  slabGroup.rotation.y=ry; muscleLayer.rotation.y=ry;
+  if(slabGroup.visible){
+    var _a=Math.atan2(Math.sin(ry),Math.cos(ry));
+    var _x=Math.min(Math.max((Math.abs(_a)-0.30)/1.45,0),1); _x=_x*_x*(3-2*_x);
+    explodeE+=(_x-explodeE)*0.07;
+    var _wob=0.012*Math.sin(_tS*0.9);
+    var _E=explodeE+_wob*(1-explodeE);
+    for(var _sj=0;_sj<slabGroup.children.length;_sj++){ var _s=slabGroup.children[_sj], _u=_s.userData;
+      _s.position.set(_u.baseP.x+_u.dir.x*_E, _u.baseP.y+(_u.dir.y+_u.fan)*_E, _u.baseP.z+_u.dir.z*_E);
+      _s.rotation.set(_u.rotV.x*_E,_u.rotV.y*_E,_u.rotV.z*_E); }
+  }
+  updateCallout(); renderer.render(scene,camera); })();
+function updateCallout(){ var el=document.getElementById("callout"); if(!el) return;
+  if(glbLoaded||!activeTPObj||!activeTPObj.visible||(strataOn&&explodeE>0.35)){ el.style.display="none"; return; }
+  var v=new THREE.Vector3(); activeTPObj.getWorldPosition(v); v.project(camera);
+  if(v.z>1){ el.style.display="none"; return; }
+  var r=renderer.domElement.getBoundingClientRect();
+  el.style.display="block"; el.style.left=((v.x*0.5+0.5)*r.width)+"px"; el.style.top=((-v.y*0.5+0.5)*r.height)+"px"; el.textContent=activeLabel; }
+addEventListener('resize',()=>{camera.aspect=vp.clientWidth/vp.clientHeight;camera.updateProjectionMatrix();renderer.setSize(vp.clientWidth,vp.clientHeight);});
+
+/* ---------------- i18n CHROME ---------------- */
+function applyChrome(){ const u=T();
+  document.getElementById('brandSub').textContent=u.brand_sub; document.getElementById('overlayLbl').textContent=u.overlay;
+  document.getElementById('modeLabel').textContent=anatomyOn?u.mode_on:u.mode_off;
+  document.getElementById('tabFault').textContent=u.tab_fault; document.getElementById('tabEngine').textContent=u.tab_engine; document.getElementById('tabLift').textContent=u.tab_lift;
+  document.getElementById('search').placeholder=u.search; document.getElementById('scanLbl').textContent=u.scan;
+  document.getElementById('legVictim').textContent=u.victim; document.getElementById('legCulprit').textContent=u.culprit;
+  var dz=document.getElementById('disclaimer'); dz.innerHTML=u.disclaimer+'  ·  <span id="legalLink" style="text-decoration:underline;cursor:pointer">'+Lg().open+'</span>'; var ll=dz.querySelector('#legalLink'); if(ll) ll.onclick=showLegal;
+  const cats={all:u.cat_all,office:u.cat_office,gym:u.cat_gym,both:u.cat_both};
+  document.querySelectorAll('#catFilter .chip').forEach(b=>b.textContent=cats[b.dataset.cat]);
+  document.querySelectorAll('.langbtn').forEach(b=>b.classList.toggle('active',b.dataset.lang===lang));
+  var pp=document.getElementById('proPill'); if(pp){ pp.style.display='block';
+    if(isPro){ pp.textContent='PRO'; pp.style.borderColor='#38f5ff'; pp.style.color='#38f5ff'; pp.style.cursor='default'; pp.onclick=null; }
+    else { pp.textContent=u.go_pro; pp.style.borderColor='var(--accent)'; pp.style.color='var(--accent)'; pp.style.cursor='pointer'; pp.onclick=showUpsell; } }
+  var bc=document.getElementById('betaChip'); if(bc) bc.style.display=BM_CONFIG.beta?'block':'none';
+  document.documentElement.lang = lang==='ja'?'ja':(lang==='en'?'en':'zh-Hant');
+  var scL=document.getElementById('styleChip'); if(scL) scL.textContent=strataOn?V7().style_strata:V7().style_mech;
+  var qcL=document.getElementById('quickChip'); if(qcL) qcL.textContent=V7().quick;
+}
+
+/* ---------------- LISTS ---------------- */
+const CAT_LABEL=()=>({office:T().cat_office,gym:T().cat_gym,both:T().cat_both});
+function renderList(){ const el=document.getElementById('list');
+  if(mode==='lift'){ el.innerHTML=BM_DB.lifts.map(L=>`<div class="fault-item rounded p-3 cursor-pointer" data-lift="${L.id}">
+      <div class="mono text-sm accent">${L.id}</div><div class="text-sm text-gray-200">${tr(L.name)}</div>
+      <div class="text-[11px] text-gray-500">FAULT × ${L.faults.length}</div></div>`).join('');
+    el.querySelectorAll('[data-lift]').forEach(n=>n.onclick=()=>selectLift(n.dataset.lift)); return; }
+  if(mode==='engine'){ renderEngine(); return; }
+  const items=BM_DB.faults.filter(f=>{ const okC=filterCat==='all'||f.category===filterCat;
+    const hay=(f.id+tr(f.name)+tr(f.pro.culprit)).toLowerCase(); return okC&&hay.includes(filterText.toLowerCase()); });
+  el.innerHTML=items.map(f=>`<div class="fault-item rounded p-3 cursor-pointer ${currentFault===f.id?'sel':''}" data-id="${f.id}">
+      <div class="flex justify-between items-center"><span class="mono text-sm accent">${f.id}</span><span class="chip text-gray-400" style="cursor:default">${CAT_LABEL()[f.category]}</span></div>
+      <div class="text-sm text-gray-200 mt-0.5">${tr(f.name)}</div></div>`).join('')||`<div class="text-center text-gray-500 text-sm py-10">—</div>`;
+  el.querySelectorAll('[data-id]').forEach(n=>n.onclick=()=>selectFault(n.dataset.id)); }
+
+/* ---------------- FAULT DETAIL ---------------- */
+function selectFault(id){ const f=faultById(id); if(!f)return; currentFault=id; mode='fault'; taskMode=true;
+  const culpRegions=[]; f.muscles.culprit.forEach(mid=>(MUSCLE_REGION[mid]||[]).forEach(r=>culpRegions.push(r)));
+  highlight(f.regions.filter(r=>!culpRegions.includes(r)), culpRegions, f.muscles.culprit, f.muscles.victim);
+  const hud=document.getElementById('hud'); hud.classList.remove('hidden'); document.getElementById('hudId').textContent=f.id; document.getElementById('hudName').textContent=tr(f.name);
+  renderList(); renderFaultDetail(f); }
+function row(label,val,color){ return `<div class="mb-3"><div class="text-[11px] uppercase tracking-wider mb-1" style="color:${color||'#8a8a96'}">${label}</div><div class="text-sm text-gray-200 leading-relaxed">${val}</div></div>`; }
+function repairBox(txt){ return `<div class="mt-4 rounded-lg p-4" style="border:1px solid var(--accent);background:rgba(255,122,24,.07)"><div class="mono text-xs accent mb-2">▶ ${T().repair}</div><div class="text-sm leading-relaxed text-gray-100">${txt}</div></div>`; }
+function renderFaultDetail(f){ const u=T(); const det=document.getElementById('detail');
+  const head=`<div class="flex items-center justify-between mb-1"><span class="mono text-2xl accent glow">${f.id}</span><span class="badge">${actLabel(f.action)}</span></div>
+    <h2 class="text-lg font-bold mb-3">${tr(f.name)}</h2>
+    <div class="flex items-center gap-3 mb-1 text-xs text-gray-400"><span id="toolLink" style="cursor:pointer;text-decoration:underline dotted" title="${V7().gear}">🔧 ${tr(f.tool)} ›</span><span>· ${u.torque} ${f.torque}/5</span></div>
+    <div class="gauge mb-4"><div style="width:${f.torque/5*100}%"></div></div>`;
+  let bodyHtml; if(anatomyOn){ bodyHtml=`<div class="text-[11px] mono accent mb-2">▣ ${u.layer1}</div>
+      ${row(u.victim,tr(f.pro.victim),'#ff6b81')}${row(u.culprit,tr(f.pro.culprit),'#ffb547')}${row(u.track,tr(f.pro.track))}${row(u.axis,tr(f.pro.axis))}${row(u.calib,tr(f.pro.calibration),'#38f5ff')}`;
+  } else { bodyHtml=`<div class="text-[11px] mono accent mb-2">▣ ${u.layer2}</div>
+      ${row(u.part,tr(f.plain.part),'#ff6b81')}${row(u.cause,tr(f.plain.cause))}${repairBoxFull(tr(f.plain.repair), f.action)}`; }
+  det.innerHTML=head+bodyHtml; wireTimer(); var _tl=document.getElementById('toolLink'); if(_tl)_tl.onclick=showGear; }
+
+/* ---------------- LIFT DEBUGGER ---------------- */
+function selectLift(id){ const L=BM_DB.lifts.find(x=>x.id===id); if(!L)return; taskMode=false; highlight([],[]); document.getElementById('hud').classList.add('hidden'); const u=T(), v=V7();
+  const cards=L.faults.map(ft=>{ const comp=ft.comp?row(v.comp_label,tr(ft.comp),'#ff6b81'):''; const cue=ft.cue?row(v.cue_label,tr(ft.cue),'#ffb547'):''; const test=ft.test?row(v.test_label,tr(ft.test),'#38f5ff'):'';
+    const inner=anatomyOn
+    ? `${row('FAULT',tr(ft.issue),'#ff6b81')}${row(u.axis,ft.axis)}${row(u.release,tr(ft.release),'#ffb547')}${row(u.upgrade_m,tr(ft.upgrade),'#38f5ff')}${comp}${test}`
+    : `${row('',tr(ft.issue),'#ff6b81')}${comp}${cue}${repairBox(tr(ft.plain))}${test}`;
+    return `<div class="mb-5 pb-4 border-b border-[#26262e]">${inner}</div>`; }).join('');
+  document.getElementById('detail').innerHTML=`<div class="flex items-center justify-between mb-3"><span class="mono text-2xl accent glow">${L.id}</span><span class="badge">DEBUG</span></div><h2 class="text-lg font-bold mb-4">${tr(L.name)}</h2>${cards}<div class="text-[11px] mt-1" style="color:#ff8a95">${v.lift_safety}</div>`; }
+
+/* ---------------- INFERENCE ENGINE ---------------- */
+function renderEngine(){ const el=document.getElementById('list'); const u=T();
+  el.innerHTML=`<div class="p-2"><p class="text-[12px] text-gray-400 mb-3 leading-relaxed">${u.engine_hint}</p>
+    <div id="sympList" class="space-y-1.5"></div>
+    <div class="flex gap-2 mt-3"><button id="runBtn" class="btn flex-1">${u.engine_run}</button><button id="clrBtn" class="btn ghost">${u.engine_clear}</button></div>
+    <div id="savedBox" class="mt-4"></div></div>`;
+  const sl=el.querySelector('#sympList');
+  sl.innerHTML=BM_DB.symptoms.map(s=>`<label class="symp ${selectedSymptoms.has(s.id)?'on':''}" data-s="${s.id}">
+      <input type="checkbox" ${selectedSymptoms.has(s.id)?'checked':''}/> <span>${tr(s.label)}</span></label>`).join('');
+  sl.querySelectorAll('[data-s]').forEach(n=>n.onclick=(e)=>{ if(e.target.tagName!=='INPUT'){const cb=n.querySelector('input');cb.checked=!cb.checked;}
+      const id=n.dataset.s; const cb=n.querySelector('input'); cb.checked?selectedSymptoms.add(id):selectedSymptoms.delete(id); n.classList.toggle('on',cb.checked); });
+  el.querySelector('#runBtn').onclick=runDiagnosis; el.querySelector('#clrBtn').onclick=()=>{selectedSymptoms.clear();lastDiagnosis=null;taskMode=false;highlight([],[]);renderEngine();document.getElementById('detail').innerHTML='';};
+  renderSavedBox(); }
+
+function diagnose(symIds){ const score={}, explains={}, axes={}, redflag=symIds.some(id=>{const s=BM_DB.symptoms.find(x=>x.id===id);return s&&s.redflag;});
+  symIds.forEach(id=>{ const s=BM_DB.symptoms.find(x=>x.id===id); if(!s)return;
+    s.edges.forEach(e=>{ score[e.culprit]=(score[e.culprit]||0)+e.w; (explains[e.culprit]=explains[e.culprit]||new Set()).add(id);
+      (axes[e.culprit]=axes[e.culprit]||new Set()).add(e.axis); }); });
+  const ranked=Object.keys(score).map(c=>({culprit:c, raw:score[c], explains:[...explains[c]], n:explains[c].size, axes:[...axes[c]], score:score[c]*explains[c].size}))
+    .sort((a,b)=>b.score-a.score);
+  return {ranked,redflag,symIds}; }
+
+function runDiagnosis(){ const ids=[...selectedSymptoms]; const det=document.getElementById('detail'); const u=T();
+  if(!ids.length){ det.innerHTML=`<div class="text-gray-500 text-sm">${u.no_result}</div>`; return; }
+  const d=diagnose(ids); lastDiagnosis=d;
+  /* highlight: victims = selected symptom regions; culprit = top culprit regions */
+  const victimR=[]; ids.forEach(id=>{const s=BM_DB.symptoms.find(x=>x.id===id); if(s&&s.region)victimR.push(s.region);});
+  const top=d.ranked[0]; const culpR=top?(MUSCLE_REGION[top.culprit]||[]):[];
+  highlight(victimR.filter(r=>!culpR.includes(r)),culpR, top?[top.culprit]:[], []); taskMode=true;
+  const sName=id=>{const s=BM_DB.symptoms.find(x=>x.id===id);return s?tr(s.label):id;};
+  const cName=cid=>{const c=culpById(cid);return c?(anatomyOn?tr(c.name_pro):tr(c.name_plain)):cid;};
+  /* keystone = top culprit that explains >1 symptom */
+  const keystone=d.ranked.find(r=>r.n>1);
+  let html=`<div class="flex items-center justify-between mb-3"><span class="mono text-xl accent glow">⚙ ${u.engine_result}</span></div>`;
+  if(d.redflag){ var g=Lg(); html+='<div class="mb-3 rounded p-3 text-[12px]" style="border:1px solid var(--victim);background:rgba(255,77,94,.1);color:#ffb0b8"><div class="font-bold mb-1">'+g.redflag_title+'</div><ul style="padding-left:18px;list-style:disc">'+g.redflag_items.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul><div class="mt-1">'+g.redflag_action+'</div></div>'; }
+  if(keystone) html+=`<div class="mb-3 rounded p-3" style="border:1px solid var(--accent);background:rgba(255,122,24,.08)">
+    <div class="text-[11px] mono accent mb-1">★ ${u.keystone}</div><div class="text-base font-bold">${cName(keystone.culprit)}</div>
+    <div class="text-[11px] text-gray-400 mt-1">${u.explains}: ${keystone.explains.map(sName).join('、')}</div></div>`;
+  /* fix order cards */
+  html+=d.ranked.slice(0,5).map((r,i)=>{ const c=culpById(r.culprit); const f=c&&c.fault_ref&&c.fault_ref[0]?faultById(c.fault_ref[0]):null;
+    const fix=f?(anatomyOn?tr(f.pro.calibration):tr(f.plain.repair)):''; const act=f?actLabel(f.action):'';
+    return `<div class="mb-3 pb-3 border-b border-[#26262e]"><div class="flex items-center justify-between">
+        <span class="text-sm font-bold">${i+1}. ${cName(r.culprit)}</span><span class="badge">${act}</span></div>
+      <div class="text-[11px] text-gray-400 mb-1">${u.axis}: ${r.axes.join(', ')} · ${u.explains}: ${r.explains.map(sName).join('、')}</div>
+      <div class="text-[13px] text-gray-200 leading-relaxed">${fix}</div></div>`; }).join('');
+  /* linkage matrix */
+  const cols=d.ranked.slice(0,5).map(r=>r.culprit);
+  html+=`<div class="mt-2 mb-3 overflow-x-auto"><div class="text-[11px] mono accent mb-1">${u.engine_result}</div>
+    <table class="matrix"><tr><th></th>${cols.map(c=>`<th>${cName(c)}</th>`).join('')}</tr>
+    ${ids.map(id=>{const s=BM_DB.symptoms.find(x=>x.id===id); return `<tr><th style="text-align:left">${sName(id)}</th>${cols.map(c=>{const e=s.edges.find(x=>x.culprit===c);return `<td>${e?'<span style="color:var(--accent)">●</span>':''}</td>`;}).join('')}</tr>`;}).join('')}</table></div>`;
+  html+=`<button id="saveBtn" class="btn w-full mt-2">${u.save}</button>`;
+  det.innerHTML=html; det.querySelector('#saveBtn').onclick=trySave; }
+
+/* ---------------- FREEMIUM SAVE ---------------- */
+function getSaved(){ try{return JSON.parse(LS.getItem('bm_saved')||'[]');}catch(e){return [];} }
+function setSaved(a){ LS.setItem('bm_saved',JSON.stringify(a)); }
+function trySave(){ if(!lastDiagnosis)return; const saved=getSaved();
+  if(!isPro && saved.length>=1){ showUpsell(); return; }
+  const top=lastDiagnosis.ranked[0]; saved.push({ts:Date.now(),lang,symIds:lastDiagnosis.symIds,top:top?top.culprit:null,
+    label:lastDiagnosis.symIds.map(id=>{const s=BM_DB.symptoms.find(x=>x.id===id);return s?tr(s.label):id;}).join(' + ')});
+  setSaved(saved); renderEngine(); renderSavedBox(); }
+function renderSavedBox(){ const box=document.getElementById('savedBox'); if(!box)return; const u=T(); const saved=getSaved();
+  box.innerHTML=`<div class="text-[11px] mono accent mb-1 flex justify-between"><span>${u.saved_list} (${saved.length}${isPro?'':' / 1'})</span>
+      ${isPro?`<span style="color:#38f5ff">${u.pro_on}</span>`:`<span class="cursor-pointer underline" id="goProLink">${u.go_pro}</span>`}</div>
+    ${saved.map((s,i)=>`<div class="flex items-center justify-between text-[12px] panel rounded px-2 py-1.5 mb-1">
+        <span class="truncate" title="${s.label}">${s.label}</span><span class="cursor-pointer text-gray-500 ml-2" data-del="${i}">✕</span></div>`).join('')||`<div class="text-[11px] text-gray-600">—</div>`}
+    ${(!isPro)?`<div class="text-[10px] text-gray-500 mt-1">${u.free_limit}</div>`:''}`;
+  box.querySelectorAll('[data-del]').forEach(n=>n.onclick=()=>{const a=getSaved();a.splice(+n.dataset.del,1);setSaved(a);renderSavedBox();});
+  const gp=box.querySelector('#goProLink'); if(gp) gp.onclick=showUpsell; }
+function showUpsell(){ const u=T(), v=V7(), root=document.getElementById('modalRoot');
+  const buyBtn = BM_CONFIG.payUrl
+    ? '<a id="buyBtn" class="btn flex-1" style="display:block;text-decoration:none;text-align:center" href="'+BM_CONFIG.payUrl+'" target="_blank" rel="noopener">'+v.buy+' · '+BM_CONFIG.price+'</a>'
+    : '<a id="buyBtn" class="btn flex-1" style="display:block;text-decoration:none;text-align:center" href="mailto:'+BM_CONFIG.contact+'?subject=BodyMechanic%20PRO">'+v.buy_mail+' · '+BM_CONFIG.price+'</a>';
+  root.innerHTML='<div class="modal"><div class="panel rounded-xl p-6 max-w-sm text-center" style="width:92%">'
+   +'<div class="mono text-2xl accent glow mb-2">BodyMechanic PRO</div>'
+   +'<p class="text-sm text-gray-300 mb-1">'+u.free_limit+'</p>'
+   +'<p class="text-sm text-gray-300 mb-3">'+u.upgrade+'</p>'
+   +'<div class="text-[11px] text-gray-500 mb-1">'+v.price_label+'</div>'
+   +'<div class="flex gap-2 mb-2">'+buyBtn+'<button id="proNo" class="btn ghost">✕</button></div>'
+   +'<p class="text-[10px] text-gray-500 mb-3">'+v.after_pay+'</p>'
+   +'<div class="text-[11px] text-gray-400 mb-1 text-left">'+v.paid_q+'</div>'
+   +'<div class="flex gap-2"><input id="codeIn" class="flex-1 bg-[#0d0d10] border border-[#2a2a32] rounded px-3 py-2 text-sm outline-none" placeholder="'+v.code_ph+'" style="min-width:0"/>'
+   +'<button id="codeGo" class="btn">'+v.activate+'</button></div>'
+   +'<div id="codeErr" class="text-[11px] mt-2" style="color:var(--victim);display:none">'+v.bad_code+'</div>'
+   +'</div></div>';
+  root.querySelector('#proNo').onclick=()=>root.innerHTML='';
+  const go=()=>{ const val=root.querySelector('#codeIn').value;
+    if(bmVerify(val)){ activatePro(val); root.innerHTML=''; applyChrome(); if(mode==='engine') renderEngine();
+      const r2=document.getElementById('modalRoot');
+      r2.innerHTML='<div class="modal"><div class="panel rounded-xl p-6 text-center"><div class="mono text-xl mb-2" style="color:#38f5ff">'+V7().ok_code+'</div><button id="okC" class="btn w-full mt-2">OK</button></div></div>';
+      r2.querySelector('#okC').onclick=()=>r2.innerHTML='';
+    } else { root.querySelector('#codeErr').style.display='block'; } };
+  root.querySelector('#codeGo').onclick=go;
+  root.querySelector('#codeIn').addEventListener('keydown',e=>{ if(e.key==='Enter') go(); }); }
+function showGear(){ const v=V7(), root=document.getElementById('modalRoot');
+  const items=BM_CONFIG.gear.map(g=>{ const nm=tr(g.name), nt=g.note?tr(g.note):'';
+    const act=g.url?('<a class="btn" style="text-decoration:none;padding:5px 12px;font-size:12px" href="'+g.url+'" target="_blank" rel="noopener">'+v.buy+'</a>')
+                   :('<span class="chip" style="cursor:default;color:#8a8a96">'+v.soon+'</span>');
+    return '<div class="flex items-center justify-between gap-3 panel rounded-lg px-3 py-2.5 mb-2"><div class="text-left"><div class="text-sm font-bold text-gray-100">'+nm+'</div>'+(nt?'<div class="text-[11px] text-gray-500">'+nt+'</div>':'')+'</div>'+act+'</div>'; }).join('');
+  root.innerHTML='<div class="modal"><div class="panel rounded-xl p-6" style="max-width:430px;width:92%;max-height:85vh;overflow:auto">'
+   +'<div class="mono text-lg accent glow mb-1">🛒 '+v.gear+'</div>'
+   +'<p class="text-[12px] text-gray-400 mb-3">'+v.gear_hint+'</p>'+items
+   +'<p class="text-[10px] text-gray-600 mt-2 mb-3">'+v.aff+'</p>'
+   +'<button id="gClose" class="btn w-full">OK</button></div></div>';
+  root.querySelector('#gClose').onclick=()=>root.innerHTML=''; }
+
+/* ---------------- TABS / WIRING ---------------- */
+function showLegal(){ var g=Lg(); var root=document.getElementById('modalRoot'); root.innerHTML='<div class="modal"><div class="panel rounded-xl p-6 text-left" style="max-width:560px;max-height:85vh;overflow:auto">'+'<div class="mono text-lg accent glow mb-2">'+g.title+'</div>'+'<p class="text-[13px] text-gray-300 leading-relaxed mb-3">'+g.body+'</p>'+'<div class="text-[12px] mono mb-1" style="color:var(--victim)">'+g.redflag_title+'</div>'+'<ul class="text-[12px] text-gray-300 mb-2" style="padding-left:18px;list-style:disc">'+g.redflag_items.map(function(x){return '<li style="margin:2px 0">'+x+'</li>';}).join('')+'</ul>'+'<p class="text-[12px] mb-4" style="color:#ffb0b8">'+g.redflag_action+'</p>'+'<button id="lgClose" class="btn w-full">OK</button></div></div>'; root.querySelector('#lgClose').onclick=function(){root.innerHTML='';}; }
+var _timer=null,_left=45;
+function _fmt(s){ var m=Math.floor(s/60),x=s%60; return (m<10?"0":"")+m+":"+(x<10?"0":"")+x; }
+function repairBoxFull(txt, action){ var u=T(); var v=V7(); var tip=(BM_DB.tips[action]&&tr(BM_DB.tips[action]))||"";
+  var mD=txt.match(/(\d+)\s*(?:秒|s\b|sec)/i); var secs=mD?parseInt(mD[1],10):45; if(!(secs>=10&&secs<=180)) secs=45; window._bmSecs=secs;
+  var mR=txt.match(/[×x]\s*(\d+)/i)||txt.match(/(\d+)\s*(?:下|回)/); var reps=mR?(mR[1]):null;
+  var steps=txt.split(/[；;。]/).map(function(s){return s.trim();}).filter(function(s){return s.length>1;});
+  var bodyH=steps.length>1
+    ? '<ol style="padding-left:20px;margin:0 0 10px" class="text-sm leading-relaxed text-gray-100">'+steps.map(function(s){return '<li style="margin:4px 0">'+s+'</li>';}).join('')+'</ol>'
+    : '<div class="text-sm leading-relaxed text-gray-100 mb-3">'+txt+'</div>';
+  return '<div class="mt-4 rounded-lg p-4" style="border:1px solid var(--accent);background:rgba(255,122,24,.07)">'
+   +'<div class="mono text-xs accent mb-2">▶ '+u.repair+' · '+v.steps_label+'</div>'
+   +bodyH
+   +'<div class="flex items-center gap-2 mb-1" style="flex-wrap:wrap"><button id="timerBtn" class="btn" style="padding:5px 12px">'+u.timer_start+'</button>'
+   +'<span id="timerDisp" class="mono text-lg accent" style="min-width:56px;text-align:center">'+_fmt(secs)+'</span>'
+   +'<button id="timerReset" class="btn ghost" style="padding:5px 10px">'+u.timer_reset+'</button>'
+   +(reps?('<span class="chip" style="cursor:default;color:var(--accent2);border-color:var(--accent2)">×'+reps+'</span>'):'')
+   +'<span class="chip" id="rfChip" style="color:#ff8a95;border-color:#ff4d5e">'+Lg().open+'</span></div>'
+   +'<div id="breath" class="text-[11px] mono mb-1" style="min-height:15px;color:var(--accent2)"></div>'
+   +(tip?('<div class="text-[12px] text-gray-400" style="line-height:1.5"><b style="color:#ffb547">'+u.tips_label+'：</b>'+tip+'</div>'):'')
+   +'</div>'; }
+function wireTimer(){ var b=document.getElementById("timerBtn"), d=document.getElementById("timerDisp"), r=document.getElementById("timerReset"); if(!b||!d) return;
+  var rf=document.getElementById('rfChip'); if(rf) rf.onclick=showLegal;
+  var br=document.getElementById('breath');
+  if(_timer){clearInterval(_timer);_timer=null;} _left=(window._bmSecs||45); d.textContent=_fmt(_left);
+  function stop(){ if(_timer){clearInterval(_timer);_timer=null;} if(br) br.textContent=''; }
+  b.onclick=function(){ if(_timer){ stop(); b.textContent=T().timer_start; return; } b.textContent="⏸";
+    var tick=0; if(br) br.textContent=V7().breathe_in;
+    _timer=setInterval(function(){ _left--; tick++; d.textContent=_fmt(Math.max(_left,0));
+      if(br) br.textContent=(Math.floor(tick/4)%2===0)?V7().breathe_in:V7().breathe_out;
+      if(_left<=0){ stop(); b.textContent="✓ "+T().timer_done; } },1000); };
+  if(r) r.onclick=function(){ stop(); _left=(window._bmSecs||45); d.textContent=_fmt(_left); b.textContent=T().timer_start; }; }
+function showTour(){ var steps=BM_DB.onboarding[lang], u=T(), k=0, root=document.getElementById("modalRoot");
+  function render(){ var s=steps[k];
+    root.innerHTML='<div class="modal"><div class="panel rounded-xl p-6 text-center" style="max-width:380px">'
+     +'<div class="mono text-xs accent mb-2">'+(k+1)+' / '+steps.length+'</div>'
+     +'<div class="text-lg font-bold mb-2">'+s.t+'</div>'
+     +'<p class="text-[13px] text-gray-300 mb-4" style="line-height:1.6">'+s.b+'</p>'
+     +'<div class="flex gap-2"><button id="tSkip" class="btn ghost flex-1">'+u.tour_skip+'</button>'
+     +'<button id="tNext" class="btn flex-1">'+(k<steps.length-1?u.tour_next:u.tour_done)+'</button></div></div></div>';
+    document.getElementById("tSkip").onclick=close; document.getElementById("tNext").onclick=function(){ if(k<steps.length-1){k++;render();} else close(); }; }
+  function close(){ root.innerHTML=""; LS.setItem("bm_tour","1"); }
+  render(); }
+function maybeTour(){ if(LS.getItem("bm_tour")!=="1") showTour(); }
+function switchTab(m){ mode=m; document.getElementById('tabFault').classList.toggle('active',m==='fault');
+  document.getElementById('tabEngine').classList.toggle('active',m==='engine'); document.getElementById('tabLift').classList.toggle('active',m==='lift');
+  document.getElementById('faultControls').style.display=(m==='fault')?'':'none';
+  if(m!=='fault'){ taskMode=false; highlight([],[]); document.getElementById('hud').classList.add('hidden'); }
+  if(m==='engine'){ document.getElementById('detail').innerHTML=`<div class="h-full flex flex-col items-center justify-center text-center text-gray-500"><div class="mono text-4xl mb-3 opacity-30">⚙</div><p class="text-sm">${T().engine_hint}</p></div>`; }
+  else document.getElementById('detail').innerHTML=`<div class="h-full flex flex-col items-center justify-center text-center text-gray-500"><div class="mono text-4xl mb-3 opacity-30">⚙</div><p class="text-sm">${T().empty}</p><button id="qhBtn2" class="btn" style="margin-top:14px">${V7().quick}</button></div>`;
+  var _qb2=document.getElementById('qhBtn2'); if(_qb2) _qb2.onclick=showQuickHelp;
+  renderList(); }
+document.getElementById('tabFault').onclick=()=>switchTab('fault');
+document.getElementById('tabEngine').onclick=()=>switchTab('engine');
+document.getElementById('tabLift').onclick=()=>switchTab('lift');
+document.getElementById('toggle').onclick=function(){ anatomyOn=!anatomyOn; this.classList.toggle('on',anatomyOn); applyTheme();
+  if(mode==='fault'&&currentFault) renderFaultDetail(faultById(currentFault)); if(mode==='engine'&&lastDiagnosis) runDiagnosis(); };
+document.getElementById('search').oninput=e=>{filterText=e.target.value;renderList();};
+document.querySelectorAll('#catFilter .chip').forEach(b=>b.onclick=function(){document.querySelectorAll('#catFilter .chip').forEach(x=>x.classList.remove('active'));this.classList.add('active');filterCat=this.dataset.cat;renderList();});
+document.querySelectorAll('.langbtn').forEach(b=>b.onclick=function(){ lang=this.dataset.lang; LS.setItem('bm_lang',lang); applyChrome();
+  if(mode==='fault'&&currentFault)renderFaultDetail(faultById(currentFault)); if(mode==='lift'){} renderList(); if(mode==='engine'&&lastDiagnosis)runDiagnosis(); });
+
+function culpById(id){return BM_DB.culprits.find(c=>c.id===id);}
+/* init */
+applyChrome(); applyTheme(); switchTab('fault');
+var _gb=document.getElementById('gearBtn'); if(_gb)_gb.onclick=showGear;
+var _sc=document.getElementById('styleChip'); if(_sc)_sc.onclick=function(){ setStyle(!strataOn); paint(); };
+setStyle(strataOn); paint();
+if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){ try{ navigator.serviceWorker.register('./sw.js'); }catch(e){} }
+var _hb=document.getElementById('helpBtn'); if(_hb) _hb.onclick=showTour;
+var _qc=document.getElementById('quickChip'); if(_qc) _qc.onclick=showQuickHelp;
+maybeFirstRun();
+</script>
+</body>
+</html>
